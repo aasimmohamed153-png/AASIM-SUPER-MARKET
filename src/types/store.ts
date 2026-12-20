@@ -137,20 +137,14 @@ export type SmartSmsStatus =
   | 'sent'
   | 'failed'
   | 'skipped_duplicate'
-  | 'skipped_not_needed'
-  | 'skipped_no_consent';
+  | 'skipped_no_consent'
+  | 'skipped_unsupported_status';
 
-export type SmartVoiceStatus =
-  | 'pending'
-  | 'simulated_ringing'
-  | 'answered'
-  | 'no-answer'
-  | 'busy'
-  | 'rejected'
-  | 'failed'
-  | 'skipped_duplicate'
-  | 'skipped_not_packed_transition'
-  | 'skipped_no_consent';
+export type OrderSmsNotificationType =
+  | 'order_placed'
+  | 'order_packed'
+  | 'out_for_delivery'
+  | 'order_delivered';
 
 export interface SmartNotificationLogEntry {
   id: string;
@@ -159,19 +153,18 @@ export interface SmartNotificationLogEntry {
   userId: string;
   customerName?: string;
   customerPhone: string;
+  maskedCustomerPhone?: string;
   adminPhone?: string;
   deliveryLocation?: string;
   grandTotal?: number;
   notificationConsent: boolean;
+  notificationType: OrderSmsNotificationType;
   adminSmsStatus: SmartSmsStatus;
   adminSmsProviderId?: string;
   adminSmsError?: string;
-  voiceCallStatus: SmartVoiceStatus;
-  voiceCallSid?: string;
-  voiceCallError?: string;
-  fallbackSmsStatus: SmartSmsStatus;
-  fallbackSmsProviderId?: string;
-  fallbackSmsError?: string;
+  customerSmsStatus: SmartSmsStatus;
+  customerSmsProviderId?: string;
+  customerSmsError?: string;
   lastError?: string;
   testMode: boolean;
   updatedAt: Date | null;

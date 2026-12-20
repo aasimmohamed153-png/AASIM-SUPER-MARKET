@@ -301,11 +301,28 @@ export const notifyAdminOnNewOrder = onDocumentCreated(
   }
 );
 
+function maskIndianPhoneForLog(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (/^[6-9]\d{9}$/.test(digits)) {
+    return `+91${digits.slice(0, 2)}*****${digits.slice(-3)}`;
+  }
+  if (/^91[6-9]\d{9}$/.test(digits)) {
+    return `+${digits.slice(0, 4)}*****${digits.slice(-3)}`;
+  }
+  return raw ? '***' : 'Not provided';
+}
+
+const SMS_STATUS_TYPES: Record<string, string> = {
+  packed: 'order_packed',
+  out_for_delivery: 'out_for_delivery',
+  delivered: 'order_delivered',
+};
+
 /**
- * Cloud Function v2 skeleton for production Exotel + Google Cloud TTS Tamil Voice alerts.
- * Guarded by NOTIFICATION_TEST_MODE so no live calls/SMS are made until Blaze + DLT + secrets are active.
+ * Cloud Function v2 skeleton for production Exotel SMS-only customer status notifications.
+ * Guarded by TEST MODE so no live SMS is sent until Blaze + DLT + server secrets are configured.
  */
-export const smartNotifyOnOrderPacked = onDocumentUpdated(
+export const smartNotifyOnOrderStatusChange = onDocumentUpdated(
   {
     document: 'orders/{orderId}',
     database: FIRESTORE_DATABASE_ID,
@@ -316,17 +333,22 @@ export const smartNotifyOnOrderPacked = onDocumentUpdated(
     const after = event.data?.after?.data();
     if (!before || !after) return;
 
-    // Trigger strictly on transition INTO "packed"
-    if (before.status === 'packed' || after.status !== 'packed') return;
+    const nextStatus = String(after.status || '').toLowerCase();
+    const prevStatus = String(before.status || '').toLowerCase();
+    if (prevStatus === nextStatus) return;
+
+    const notificationType = SMS_STATUS_TYPES[nextStatus];
+    if (!notificationType) return;
 
     const orderId = event.params.orderId;
     const orderNumber = String(after.orderNumber || orderId);
     const hasConsent = Boolean(after.notificationConsent);
+    const maskedPhone = maskIndianPhoneForLog(String(after.customerPhone || ''));
     const logRef = db.collection('smartNotificationLogs').doc(orderId);
 
     const claimed = await db.runTransaction(async (tx) => {
       const snap = await tx.get(logRef);
-      if (snap.exists && snap.data()?.voiceCallStatus && snap.data()?.voiceCallStatus !== 'pending') {
+      if (snap.exists && snap.data()?.notificationType === notificationType && snap.data()?.customerSmsStatus !== 'pending') {
         return false;
       }
       tx.set(
@@ -336,11 +358,12 @@ export const smartNotifyOnOrderPacked = onDocumentUpdated(
           orderNumber,
           userId: String(after.userId || ''),
           customerName: String(after.customerName || 'Customer').slice(0, 100),
-          customerPhone: String(after.customerPhone || '').slice(0, 28),
+          customerPhone: maskedPhone.slice(0, 28),
+          maskedCustomerPhone: maskedPhone.slice(0, 28),
           notificationConsent: hasConsent,
+          notificationType,
           adminSmsStatus: snap.exists ? snap.data()?.adminSmsStatus || 'pending' : 'pending',
-          voiceCallStatus: hasConsent ? 'simulated_ringing' : 'skipped_no_consent',
-          fallbackSmsStatus: hasConsent ? 'pending' : 'skipped_no_consent',
+          customerSmsStatus: hasConsent ? 'simulated_sent' : 'skipped_no_consent',
           testMode: true,
           updatedAt: FieldValue.serverTimestamp(),
         },
@@ -350,12 +373,12 @@ export const smartNotifyOnOrderPacked = onDocumentUpdated(
     });
 
     if (!claimed) {
-      logger.info(`Skipping duplicate packed voice alert for order ${orderId}`);
+      logger.info(`Skipping duplicate ${notificationType} SMS alert for order ${orderId}`);
       return;
     }
 
     logger.info(
-      `[Safe Test Mode] Order ${orderNumber} packed; Exotel + Google Cloud TTS (ta-IN-Neural2-A) call simulated.`,
+      `[Safe Test Mode] Order ${orderNumber} transitioned to ${nextStatus}; customer SMS (${notificationType}) simulated.`,
       { hasConsent }
     );
   }

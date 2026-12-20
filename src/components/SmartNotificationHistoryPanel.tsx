@@ -4,25 +4,28 @@ import {
   BellRing,
   CheckCircle2,
   Loader2,
-  PhoneCall,
-  PhoneMissed,
+  MessageSquare,
+  PackageCheck,
   RefreshCw,
   ShieldCheck,
   Trash2,
+  Truck,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { db } from '../lib/firebase';
 import { formatDateShort } from '../lib/format';
-import type { SmartNotificationLogEntry, SmartSmsStatus, SmartVoiceStatus } from '../types/store';
+import type {
+  OrderSmsNotificationType,
+  SmartNotificationLogEntry,
+  SmartSmsStatus,
+} from '../types/store';
 
 interface SmartStatusSummary {
   testMode: boolean;
   provider: string;
-  ttsProvider: string;
-  tamilVoice: string;
+  channel: string;
   exotelConfigured: boolean;
-  googleTtsConfigured: boolean;
   adminPhoneConfigured: boolean;
   webhookSecretConfigured: boolean;
   dltConfigured: boolean;
@@ -35,21 +38,47 @@ interface Props {
   showToast: (msg: string) => void;
 }
 
-function statusClass(status: SmartSmsStatus | SmartVoiceStatus): string {
-  if (status === 'sent' || status === 'simulated_sent' || status === 'answered') {
+function maskPhoneForDisplay(raw: string): string {
+  const clean = String(raw || '').trim();
+  if (!clean) return '—';
+  if (clean.includes('*')) return clean;
+  const digits = clean.replace(/\D/g, '');
+  if (/^[6-9]\d{9}$/.test(digits)) {
+    return `+91${digits.slice(0, 2)}*****${digits.slice(-3)}`;
+  }
+  if (/^91[6-9]\d{9}$/.test(digits)) {
+    return `+${digits.slice(0, 4)}*****${digits.slice(-3)}`;
+  }
+  return clean.length <= 4 ? '***' : `${clean.slice(0, 2)}*****${clean.slice(-2)}`;
+}
+
+function statusClass(status: SmartSmsStatus): string {
+  if (status === 'sent' || status === 'simulated_sent') {
     return 'text-[#063729] font-semibold';
   }
-  if (status === 'failed' || status === 'no-answer' || status === 'busy' || status === 'rejected') {
+  if (status === 'failed') {
     return 'text-[#B91C1C] font-semibold';
-  }
-  if (status === 'simulated_ringing') {
-    return 'text-[#0B4F3B] font-semibold';
   }
   return 'text-[#666E6A]';
 }
 
 function formatStatusLabel(status: string): string {
   return status.replace(/[_-]/g, ' ');
+}
+
+function formatNotificationTypeLabel(type?: OrderSmsNotificationType | string): string {
+  switch (type) {
+    case 'order_placed':
+      return 'Order Confirmed';
+    case 'order_packed':
+      return 'Order Packed';
+    case 'out_for_delivery':
+      return 'Out for Delivery';
+    case 'order_delivered':
+      return 'Delivered';
+    default:
+      return type ? String(type).replace(/[_-]/g, ' ') : '—';
+  }
 }
 
 export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
@@ -62,7 +91,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
   const [activeSimOrder, setActiveSimOrder] = useState<{
     orderId: string;
     orderNumber: string;
-    callSid?: string;
+    lastStatus: string;
   } | null>(null);
 
   const isSimulatedEntry = (orderId: string, orderNumber: string): boolean =>
@@ -92,26 +121,30 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
         };
         if (Array.isArray(histData.records)) {
           histData.records.forEach((r) => {
+            const masked = maskPhoneForDisplay(
+              String(r.maskedCustomerPhone ?? r.customerPhone ?? '')
+            );
             memoryLogs.push({
               id: String(r.orderId ?? ''),
               orderId: String(r.orderId ?? ''),
               orderNumber: String(r.orderNumber ?? ''),
               userId: String(r.userId ?? ''),
               customerName: r.customerName ? String(r.customerName) : undefined,
-              customerPhone: String(r.customerPhone ?? ''),
+              customerPhone: masked,
+              maskedCustomerPhone: masked,
               adminPhone: r.adminPhone ? String(r.adminPhone) : undefined,
               deliveryLocation: r.deliveryLocation ? String(r.deliveryLocation) : undefined,
               grandTotal: typeof r.grandTotal === 'number' ? r.grandTotal : undefined,
               notificationConsent: Boolean(r.notificationConsent),
+              notificationType: (r.notificationType as OrderSmsNotificationType) || 'order_placed',
               adminSmsStatus: (r.adminSmsStatus as SmartSmsStatus) || 'pending',
               adminSmsProviderId: r.adminSmsProviderId ? String(r.adminSmsProviderId) : undefined,
               adminSmsError: r.adminSmsError ? String(r.adminSmsError) : undefined,
-              voiceCallStatus: (r.voiceCallStatus as SmartVoiceStatus) || 'pending',
-              voiceCallSid: r.voiceCallSid ? String(r.voiceCallSid) : undefined,
-              voiceCallError: r.voiceCallError ? String(r.voiceCallError) : undefined,
-              fallbackSmsStatus: (r.fallbackSmsStatus as SmartSmsStatus) || 'pending',
-              fallbackSmsProviderId: r.fallbackSmsProviderId ? String(r.fallbackSmsProviderId) : undefined,
-              fallbackSmsError: r.fallbackSmsError ? String(r.fallbackSmsError) : undefined,
+              customerSmsStatus: (r.customerSmsStatus as SmartSmsStatus) || 'pending',
+              customerSmsProviderId: r.customerSmsProviderId
+                ? String(r.customerSmsProviderId)
+                : undefined,
+              customerSmsError: r.customerSmsError ? String(r.customerSmsError) : undefined,
               lastError: r.lastError ? String(r.lastError) : undefined,
               testMode: Boolean(r.testMode ?? true),
               updatedAt: r.updatedAt ? new Date(String(r.updatedAt)) : null,
@@ -129,26 +162,32 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
         snap.docs.forEach((d) => {
           const data = d.data() as Record<string, unknown>;
           const uAt = data.updatedAt as { toDate?: () => Date } | undefined;
+          const masked = maskPhoneForDisplay(
+            String(data.maskedCustomerPhone ?? data.customerPhone ?? '')
+          );
           merged.set(d.id, {
             id: d.id,
             orderId: String(data.orderId ?? d.id),
             orderNumber: String(data.orderNumber ?? d.id),
             userId: String(data.userId ?? ''),
             customerName: data.customerName ? String(data.customerName) : undefined,
-            customerPhone: String(data.customerPhone ?? ''),
+            customerPhone: masked,
+            maskedCustomerPhone: masked,
             adminPhone: data.adminPhone ? String(data.adminPhone) : undefined,
             deliveryLocation: data.deliveryLocation ? String(data.deliveryLocation) : undefined,
             grandTotal: typeof data.grandTotal === 'number' ? data.grandTotal : undefined,
             notificationConsent: Boolean(data.notificationConsent),
+            notificationType: (data.notificationType as OrderSmsNotificationType) || 'order_placed',
             adminSmsStatus: (data.adminSmsStatus as SmartSmsStatus) || 'pending',
-            adminSmsProviderId: data.adminSmsProviderId ? String(data.adminSmsProviderId) : undefined,
+            adminSmsProviderId: data.adminSmsProviderId
+              ? String(data.adminSmsProviderId)
+              : undefined,
             adminSmsError: data.adminSmsError ? String(data.adminSmsError) : undefined,
-            voiceCallStatus: (data.voiceCallStatus as SmartVoiceStatus) || 'pending',
-            voiceCallSid: data.voiceCallSid ? String(data.voiceCallSid) : undefined,
-            voiceCallError: data.voiceCallError ? String(data.voiceCallError) : undefined,
-            fallbackSmsStatus: (data.fallbackSmsStatus as SmartSmsStatus) || 'pending',
-            fallbackSmsProviderId: data.fallbackSmsProviderId ? String(data.fallbackSmsProviderId) : undefined,
-            fallbackSmsError: data.fallbackSmsError ? String(data.fallbackSmsError) : undefined,
+            customerSmsStatus: (data.customerSmsStatus as SmartSmsStatus) || 'pending',
+            customerSmsProviderId: data.customerSmsProviderId
+              ? String(data.customerSmsProviderId)
+              : undefined,
+            customerSmsError: data.customerSmsError ? String(data.customerSmsError) : undefined,
             lastError: data.lastError ? String(data.lastError) : undefined,
             testMode: Boolean(data.testMode ?? true),
             updatedAt: uAt?.toDate ? uAt.toDate() : null,
@@ -160,7 +199,10 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
 
       memoryLogs.forEach((entry) => {
         const existing = merged.get(entry.orderId);
-        if (!existing || ((entry.updatedAt?.getTime() || 0) >= (existing.updatedAt?.getTime() || 0))) {
+        if (
+          !existing ||
+          (entry.updatedAt?.getTime() || 0) >= (existing.updatedAt?.getTime() || 0)
+        ) {
           merged.set(entry.orderId, entry);
         }
       });
@@ -195,11 +237,8 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
         headers: { Authorization: `Bearer ${idToken}` },
       });
 
-      // Remove any leftover simulated docs from Firestore smartNotificationLogs (leaves real orders intact)
       try {
-        const snap = await getDocs(
-          query(collection(db, 'smartNotificationLogs'), limit(100))
-        );
+        const snap = await getDocs(query(collection(db, 'smartNotificationLogs'), limit(100)));
         const removals = snap.docs
           .filter((d) => {
             const data = d.data() as Record<string, unknown>;
@@ -216,7 +255,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
       setLogs((prev) => prev.filter((e) => !isSimulatedEntry(e.orderId, e.orderNumber)));
       setSimMessage({
         ok: true,
-        text: 'Cleared all simulated test records. Real order notification logs are preserved.',
+        text: 'Cleared all simulated SMS test records. Real order notification logs are preserved.',
       });
       showToast('Simulated test history cleared');
     } catch {
@@ -227,7 +266,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
   };
 
   const runSimulation = async (
-    action: 'new_order' | 'pack_order' | 'webhook_answered' | 'webhook_no_answer' | 'duplicate_pack'
+    action: 'new_order' | 'packed' | 'out_for_delivery' | 'delivered' | 'duplicate_sms'
   ) => {
     setSimBusy(true);
     setSimMessage(null);
@@ -256,37 +295,111 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
             notificationConsent: true,
           }),
         });
-        const data = (await res.json()) as { ok?: boolean; status?: string; record?: Record<string, unknown>; error?: string };
+        const data = (await res.json()) as {
+          ok?: boolean;
+          status?: string;
+          customerStatus?: string;
+          error?: string;
+        };
         if (data.ok) {
           setSessionSimOrderIds((prev) => (prev.includes(orderId) ? prev : [orderId, ...prev]));
-          setActiveSimOrder({ orderId, orderNumber });
+          setActiveSimOrder({ orderId, orderNumber, lastStatus: 'placed' });
         }
         setSimMessage({
           ok: Boolean(data.ok),
           text: data.ok
-            ? `Simulated new order ${orderNumber}: Admin SMS status "${data.status}". No real SMS was sent.`
+            ? `Simulated new order ${orderNumber}: Admin SMS "${data.status}", Customer confirmation SMS "${data.customerStatus}". No real SMS was sent.`
             : data.error || 'Simulation failed.',
         });
-      } else if (action === 'pack_order' || action === 'duplicate_pack') {
+      } else if (action === 'duplicate_sms') {
         if (!activeSimOrder) {
           setSimMessage({
             ok: false,
-            text: 'Click "1. Simulate New Order SMS" first to create a test order.',
+            text: 'Click "1. Simulate Order Placed SMS" first to create a test order.',
           });
           return;
         }
-        const target = activeSimOrder;
-        const res = await fetch('/api/smart-notifications/order-packed', {
+        if (activeSimOrder.lastStatus === 'placed') {
+          const res = await fetch('/api/smart-notifications/new-order', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              orderId: activeSimOrder.orderId,
+              orderNumber: activeSimOrder.orderNumber,
+              userId: user.uid,
+              customerName: 'Aasim Test Customer',
+              customerPhone: '+91 98400 12345',
+              city: 'Kadayanallur',
+              pincode: '627751',
+              grandTotal: 1245,
+              notificationConsent: true,
+            }),
+          });
+          const data = (await res.json()) as {
+            ok?: boolean;
+            status?: string;
+            customerStatus?: string;
+            duplicate?: boolean;
+            customerDuplicate?: boolean;
+            error?: string;
+          };
+          setSimMessage({
+            ok: Boolean(data.ok),
+            text: data.ok
+              ? `Duplicate SMS guard verified for ${activeSimOrder.orderNumber}: Admin "${data.status}", Customer "${data.customerStatus}".`
+              : data.error || 'Duplicate SMS test failed.',
+          });
+        } else {
+          const res = await fetch('/api/smart-notifications/order-status', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              orderId: activeSimOrder.orderId,
+              orderNumber: activeSimOrder.orderNumber,
+              userId: user.uid,
+              customerName: 'Aasim Test Customer',
+              customerPhone: '+91 98400 12345',
+              previousStatus: 'placed',
+              nextStatus: activeSimOrder.lastStatus,
+              city: 'Kadayanallur',
+              pincode: '627751',
+              grandTotal: 1245,
+              notificationConsent: true,
+            }),
+          });
+          const data = (await res.json()) as {
+            ok?: boolean;
+            status?: string;
+            duplicate?: boolean;
+            error?: string;
+          };
+          setSimMessage({
+            ok: Boolean(data.ok),
+            text: data.ok
+              ? `Duplicate SMS guard verified for ${activeSimOrder.orderNumber} (${formatNotificationTypeLabel(activeSimOrder.lastStatus === 'packed' ? 'order_packed' : activeSimOrder.lastStatus === 'delivered' ? 'order_delivered' : 'out_for_delivery')}): status "${data.status}".`
+              : data.error || 'Duplicate SMS test failed.',
+          });
+        }
+      } else {
+        if (!activeSimOrder) {
+          setSimMessage({
+            ok: false,
+            text: 'Click "1. Simulate Order Placed SMS" first to create a test order.',
+          });
+          return;
+        }
+        const targetStatus = action;
+        const res = await fetch('/api/smart-notifications/order-status', {
           method: 'POST',
           headers,
           body: JSON.stringify({
-            orderId: target.orderId,
-            orderNumber: target.orderNumber,
+            orderId: activeSimOrder.orderId,
+            orderNumber: activeSimOrder.orderNumber,
             userId: user.uid,
             customerName: 'Aasim Test Customer',
             customerPhone: '+91 98400 12345',
-            previousStatus: 'placed',
-            nextStatus: 'packed',
+            previousStatus: activeSimOrder.lastStatus,
+            nextStatus: targetStatus,
             city: 'Kadayanallur',
             pincode: '627751',
             grandTotal: 1245,
@@ -296,60 +409,27 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
         const data = (await res.json()) as {
           ok?: boolean;
           status?: string;
+          notificationType?: string;
           duplicate?: boolean;
-          voiceCallSid?: string;
-          record?: Record<string, unknown>;
           error?: string;
         };
-        setActiveSimOrder({ ...target, callSid: data.voiceCallSid || target.callSid });
+        if (data.ok) {
+          setActiveSimOrder({ ...activeSimOrder, lastStatus: targetStatus });
+        }
         setSimMessage({
           ok: Boolean(data.ok),
           text: data.duplicate
-            ? `Duplicate event blocked for ${target.orderNumber} (status: ${data.status}).`
+            ? `Duplicate SMS blocked for ${activeSimOrder.orderNumber} (status: ${data.status}).`
             : data.ok
-            ? `Simulated Tamil AI Voice Call (ta-IN-Neural2-A) initiated for ${target.orderNumber} (Call SID: ${data.voiceCallSid || 'n/a'}).`
-            : data.error || 'Voice call simulation failed.',
-        });
-      } else {
-        if (!activeSimOrder) {
-          setSimMessage({
-            ok: false,
-            text: 'Run "1. Simulate New Order SMS" and "2. Simulate Packed Tamil Call" first.',
-          });
-          return;
-        }
-        const statusValue = action === 'webhook_answered' ? 'answered' : 'no-answer';
-        const res = await fetch('/api/smart-notifications/simulate-webhook', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            eventType: 'voice_status',
-            orderId: activeSimOrder.orderId,
-            callSid: activeSimOrder.callSid,
-            status: statusValue,
-          }),
-        });
-        const data = (await res.json()) as {
-          ok?: boolean;
-          fallbackTriggered?: boolean;
-          signatureVerified?: boolean;
-          record?: Record<string, unknown>;
-          error?: string;
-        };
-        setSimMessage({
-          ok: Boolean(data.ok),
-          text: data.ok
-            ? action === 'webhook_answered'
-              ? `Signed webhook verified: customer answered ${activeSimOrder.orderNumber}. Fallback SMS skipped.`
-              : `Signed webhook verified: customer did not answer ${activeSimOrder.orderNumber}. Tamil fallback SMS ${data.fallbackTriggered ? 'simulated' : 'skipped/duplicate'}.`
-            : data.error || 'Webhook simulation failed.',
+            ? `Simulated ${formatNotificationTypeLabel(data.notificationType)} SMS for ${activeSimOrder.orderNumber} (status: ${data.status}). No real SMS was sent.`
+            : data.error || 'SMS status simulation failed.',
         });
       }
       await loadData();
     } catch (err) {
       setSimMessage({
         ok: false,
-        text: err instanceof Error ? err.message : 'Unable to reach smart notification API.',
+        text: err instanceof Error ? err.message : 'Unable to reach SMS notification API.',
       });
     } finally {
       setSimBusy(false);
@@ -367,54 +447,56 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
             </div>
             <div>
               <h2 className="font-display text-lg font-semibold text-[#063729]">
-                Smart Order Notifications (Exotel + Google Cloud TTS)
+                Order SMS Notifications (SMS Only)
               </h2>
               <p className="text-xs text-[#666E6A]">
-                Admin SMS on new orders · Natural Tamil AI voice call ({statusInfo?.tamilVoice || 'ta-IN-Neural2-A'}) when Packed · Automatic Tamil fallback SMS if unanswered.
+                Admin alert SMS on new orders · Customer SMS updates for Order Confirmed, Packed, Out for Delivery, and Delivered.
               </p>
             </div>
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-xs font-medium whitespace-nowrap">
             <ShieldCheck className="w-3.5 h-3.5" />
-            Safe Test Mode Active
+            Test Mode Active
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
           <div className="bg-[#FAF8F3] border border-[#EAE5D9] rounded-lg p-4">
-            <p className="text-xs text-[#666E6A] mb-1">Provider Credentials</p>
+            <p className="text-xs text-[#666E6A] mb-1">SMS Provider</p>
             <p className="font-semibold text-[#063729]">
               {statusInfo?.exotelConfigured ? 'Exotel Keys Set' : 'Empty (Simulated)'}
             </p>
             <p className="text-[11px] text-[#666E6A] mt-0.5">
-              Zero real SMS or phone calls sent in Test Mode
+              Zero real SMS sent while Test Mode is ON
             </p>
           </div>
           <div className="bg-[#FAF8F3] border border-[#EAE5D9] rounded-lg p-4">
-            <p className="text-xs text-[#666E6A] mb-1">Tamil Neural Voice</p>
-            <p className="font-semibold text-[#063729]">
-              {statusInfo?.tamilVoice || 'ta-IN-Neural2-A'}
+            <p className="text-xs text-[#666E6A] mb-1">Admin Alert Number</p>
+            <p className="font-semibold text-[#063729] tabular-nums">
+              {statusInfo?.adminPhoneConfigured
+                ? statusInfo.adminPhoneHint
+                : 'Not configured'}
             </p>
             <p className="text-[11px] text-[#666E6A] mt-0.5">
-              Google Cloud TTS: {statusInfo?.googleTtsConfigured ? 'Key Set' : 'Empty (Simulated)'}
+              Masked for privacy · server-side env only
             </p>
           </div>
           <div className="bg-[#FAF8F3] border border-[#EAE5D9] rounded-lg p-4">
-            <p className="text-xs text-[#666E6A] mb-1">TRAI DLT & Webhook Secret</p>
+            <p className="text-xs text-[#666E6A] mb-1">TRAI DLT &amp; Webhook Secret</p>
             <p className="font-semibold text-[#063729]">
               {statusInfo?.dltConfigured ? 'DLT Templates Set' : 'Awaiting DLT Setup'}
             </p>
             <p className="text-[11px] text-[#666E6A] mt-0.5">
-              HMAC-SHA256 verification active
+              HMAC-SHA256 SMS webhook verification active
             </p>
           </div>
         </div>
 
-        {/* Interactive Safe Test Mode Simulator */}
+        {/* Interactive Test Mode SMS Simulator */}
         <div className="bg-[#FAF8F3] border border-[#E4DFD2] rounded-lg p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#063729]">
-              Safe Test Mode Simulator (Zero Cost · No Live Calls/SMS)
+              Test Mode SMS Simulator (Zero Cost · No Live SMS Sent)
             </p>
             {activeSimOrder && (
               <span className="text-[11px] font-mono text-[#666E6A]">
@@ -429,44 +511,48 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               onClick={() => runSimulation('new_order')}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#063729] text-white rounded-lg hover:bg-[#0B4F3B] disabled:opacity-50 cursor-pointer"
             >
-              {simBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-              1. Simulate New Order SMS
+              {simBusy ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <MessageSquare className="w-3.5 h-3.5" />
+              )}
+              1. Simulate Order Placed SMS
             </button>
             <button
               type="button"
               disabled={simBusy}
-              onClick={() => runSimulation('pack_order')}
+              onClick={() => runSimulation('packed')}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#063729] text-[#063729] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
             >
-              <PhoneCall className="w-3.5 h-3.5" />
-              2. Simulate Packed Tamil Call
+              <PackageCheck className="w-3.5 h-3.5" />
+              2. Simulate Packed SMS
             </button>
             <button
               type="button"
               disabled={simBusy}
-              onClick={() => runSimulation('webhook_no_answer')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#92400E] bg-white rounded-lg hover:bg-[#FFFBEB] disabled:opacity-50 cursor-pointer"
+              onClick={() => runSimulation('out_for_delivery')}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#063729] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
             >
-              <PhoneMissed className="w-3.5 h-3.5" />
-              3. Simulate No Answer → SMS
+              <Truck className="w-3.5 h-3.5" />
+              3. Simulate Out for Delivery SMS
             </button>
             <button
               type="button"
               disabled={simBusy}
-              onClick={() => runSimulation('webhook_answered')}
+              onClick={() => runSimulation('delivered')}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#065F46] bg-white rounded-lg hover:bg-[#ECFDF5] disabled:opacity-50 cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              4. Simulate Answered (No SMS)
+              4. Simulate Delivered SMS
             </button>
             <button
               type="button"
               disabled={simBusy}
-              onClick={() => runSimulation('duplicate_pack')}
+              onClick={() => runSimulation('duplicate_sms')}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#4B524F] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
             >
               <AlertCircle className="w-3.5 h-3.5" />
-              5. Test Duplicate Guard
+              5. Test Duplicate SMS Guard
             </button>
           </div>
           {simMessage && (
@@ -483,7 +569,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
         </div>
       </div>
 
-      {/* Full Notification History Table */}
+      {/* Notification History Table (SMS-only columns) */}
       <div className="bg-white border border-[#E4DFD2] rounded-xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#E4DFD2]">
           <div>
@@ -491,7 +577,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               Notification History
             </h3>
             <p className="text-xs text-[#666E6A]">
-              Order ID, customer mobile number, SMS & Tamil voice call statuses, and errors
+              Order ID, masked customer mobile number, SMS statuses, notification type, date/time, and errors
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -523,8 +609,8 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                 <th className="px-4 py-3">Order ID</th>
                 <th className="px-4 py-3">Customer Mobile</th>
                 <th className="px-4 py-3">Admin SMS</th>
-                <th className="px-4 py-3">Voice Call (Tamil)</th>
-                <th className="px-4 py-3">Fallback SMS</th>
+                <th className="px-4 py-3">Customer SMS</th>
+                <th className="px-4 py-3">Notification Type</th>
                 <th className="px-4 py-3">Date &amp; Time</th>
                 <th className="px-4 py-3">Error Details</th>
               </tr>
@@ -533,7 +619,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               {logs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-[#666E6A] text-xs">
-                    No smart notifications logged yet. Run a Safe Test Mode simulation above or place an order.
+                    No SMS notifications logged yet. Run a Test Mode simulation above or place an order.
                   </td>
                 </tr>
               ) : (
@@ -548,22 +634,28 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                       )}
                     </td>
                     <td className="px-4 py-3 text-xs text-[#353C39] tabular-nums whitespace-nowrap">
-                      {entry.customerPhone || '—'}
+                      {maskPhoneForDisplay(entry.maskedCustomerPhone || entry.customerPhone)}
                     </td>
-                    <td className={`px-4 py-3 text-xs capitalize whitespace-nowrap ${statusClass(entry.adminSmsStatus)}`}>
+                    <td
+                      className={`px-4 py-3 text-xs capitalize whitespace-nowrap ${statusClass(entry.adminSmsStatus)}`}
+                    >
                       {formatStatusLabel(entry.adminSmsStatus)}
                     </td>
-                    <td className={`px-4 py-3 text-xs capitalize whitespace-nowrap ${statusClass(entry.voiceCallStatus)}`}>
-                      {formatStatusLabel(entry.voiceCallStatus)}
+                    <td
+                      className={`px-4 py-3 text-xs capitalize whitespace-nowrap ${statusClass(entry.customerSmsStatus)}`}
+                    >
+                      {formatStatusLabel(entry.customerSmsStatus)}
                     </td>
-                    <td className={`px-4 py-3 text-xs capitalize whitespace-nowrap ${statusClass(entry.fallbackSmsStatus)}`}>
-                      {formatStatusLabel(entry.fallbackSmsStatus)}
+                    <td className="px-4 py-3 text-xs text-[#063729] whitespace-nowrap">
+                      {formatNotificationTypeLabel(entry.notificationType)}
                     </td>
                     <td className="px-4 py-3 text-xs text-[#666E6A] whitespace-nowrap">
-                      {formatDateShort(entry.updatedAt)}
+                      {entry.updatedAt
+                        ? `${formatDateShort(entry.updatedAt)} · ${entry.updatedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
+                        : '—'}
                     </td>
                     <td className="px-4 py-3 text-xs text-[#B91C1C] max-w-xs truncate">
-                      {entry.lastError || entry.voiceCallError || entry.fallbackSmsError || entry.adminSmsError || '—'}
+                      {entry.lastError || entry.customerSmsError || entry.adminSmsError || '—'}
                     </td>
                   </tr>
                 ))

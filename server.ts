@@ -19,7 +19,7 @@ import {
   handleSmartNotificationsClearSimulated,
   handleSmartNotificationsHistory,
   handleSmartNotificationsNewOrder,
-  handleSmartNotificationsOrderPacked,
+  handleSmartNotificationsOrderStatus,
   handleSmartNotificationsSimulateWebhook,
   handleSmartNotificationsStatus,
   handleSmartNotificationsWebhook,
@@ -50,7 +50,7 @@ app.post('/api/notifications/test', (req, res) => handleNotificationsTest(req, r
 app.get('/api/smart-notifications/status', (req, res) => handleSmartNotificationsStatus(req, res));
 app.get('/api/smart-notifications/history', (req, res) => handleSmartNotificationsHistory(req, res));
 app.post('/api/smart-notifications/new-order', (req, res) => handleSmartNotificationsNewOrder(req, res));
-app.post('/api/smart-notifications/order-packed', (req, res) => handleSmartNotificationsOrderPacked(req, res));
+app.post('/api/smart-notifications/order-status', (req, res) => handleSmartNotificationsOrderStatus(req, res));
 app.post('/api/smart-notifications/webhook', (req, res) => handleSmartNotificationsWebhook(req, res));
 app.post('/api/smart-notifications/simulate-webhook', (req, res) => handleSmartNotificationsSimulateWebhook(req, res));
 app.delete('/api/smart-notifications/clear-simulated', (req, res) => handleSmartNotificationsClearSimulated(req, res));

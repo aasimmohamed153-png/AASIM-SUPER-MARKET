@@ -8,7 +8,7 @@ import {
   handleSmartNotificationsClearSimulated,
   handleSmartNotificationsHistory,
   handleSmartNotificationsNewOrder,
-  handleSmartNotificationsOrderPacked,
+  handleSmartNotificationsOrderStatus,
   handleSmartNotificationsSimulateWebhook,
   handleSmartNotificationsStatus,
   handleSmartNotificationsWebhook,
@@ -28,9 +28,9 @@ export default function handler(req: SmartApiRequest, res: ApiResponse) {
     case 'new-order':
       if (!enforceMethod(req, res, ['POST'])) return;
       return handleSmartNotificationsNewOrder(req, res);
-    case 'order-packed':
+    case 'order-status':
       if (!enforceMethod(req, res, ['POST'])) return;
-      return handleSmartNotificationsOrderPacked(req, res);
+      return handleSmartNotificationsOrderStatus(req, res);
     case 'webhook':
       if (!enforceMethod(req, res, ['POST'])) return;
       return handleSmartNotificationsWebhook(req, res);

@@ -14,10 +14,10 @@ import {
   getSmartNotificationConfig,
   getSmartNotificationStatusSummary,
   listSmartNotificationRecords,
-  processExotelWebhookEvent,
+  processExotelSmsWebhookEvent,
   signWebhookPayload,
-  triggerNewOrderAdminSms,
-  triggerOrderPackedVoiceCall,
+  triggerNewOrderSmsNotifications,
+  triggerOrderStatusCustomerSms,
   verifyWebhookSignature,
   type SmartApiRequest,
 } from './smartNotifications.js';
@@ -77,6 +77,7 @@ export async function handleSmartNotificationsHistory(
 }
 
 // POST /api/smart-notifications/new-order (authenticated order owner or admin)
+// Sends Admin new-order SMS + Customer order confirmation SMS (respects consent & idempotency)
 export async function handleSmartNotificationsNewOrder(
   req: ApiRequest,
   res: ApiResponse
@@ -106,7 +107,7 @@ export async function handleSmartNotificationsNewOrder(
     return;
   }
 
-  const result = triggerNewOrderAdminSms({
+  const result = triggerNewOrderSmsNotifications({
     orderId,
     orderNumber,
     userId: userId || decoded.sub,
@@ -121,8 +122,9 @@ export async function handleSmartNotificationsNewOrder(
   sendJson(res, result.ok ? 200 : 503, result);
 }
 
-// POST /api/smart-notifications/order-packed (verified admin only)
-export async function handleSmartNotificationsOrderPacked(
+// POST /api/smart-notifications/order-status (verified admin only)
+// Triggers customer SMS for packed, out_for_delivery, or delivered transitions
+export async function handleSmartNotificationsOrderStatus(
   req: ApiRequest,
   res: ApiResponse
 ): Promise<void> {
@@ -132,7 +134,10 @@ export async function handleSmartNotificationsOrderPacked(
     return;
   }
   if (!isVerifiedAdminToken(decoded)) {
-    sendJson(res, 403, { ok: false, error: 'Only the verified administrator can trigger Packed voice calls.' });
+    sendJson(res, 403, {
+      ok: false,
+      error: 'Only the verified administrator can trigger customer order-status SMS updates.',
+    });
     return;
   }
 
@@ -145,24 +150,25 @@ export async function handleSmartNotificationsOrderPacked(
     return;
   }
 
-  const result = triggerOrderPackedVoiceCall({
+  const result = triggerOrderStatusCustomerSms({
     orderId,
     orderNumber,
     userId: body.userId ? String(body.userId) : undefined,
     customerName: String(body.customerName ?? 'Customer'),
     customerPhone: String(body.customerPhone ?? ''),
     previousStatus: String(body.previousStatus ?? 'placed'),
-    nextStatus: String(body.nextStatus ?? 'packed'),
+    nextStatus: String(body.nextStatus ?? ''),
     city: body.city ? String(body.city) : undefined,
     pincode: body.pincode ? String(body.pincode) : undefined,
-    grandTotal: typeof body.grandTotal === 'number' ? body.grandTotal : Number(body.grandTotal ?? 0) || 0,
+    grandTotal:
+      typeof body.grandTotal === 'number' ? body.grandTotal : Number(body.grandTotal ?? 0) || 0,
     notificationConsent: Boolean(body.notificationConsent),
   });
 
   sendJson(res, result.ok ? 200 : 400, result);
 }
 
-// POST /api/smart-notifications/webhook (HMAC-SHA256 signature verified on raw body)
+// POST /api/smart-notifications/webhook (HMAC-SHA256 verified SMS delivery webhook only)
 export async function handleSmartNotificationsWebhook(
   req: SmartApiRequest,
   res: ApiResponse
@@ -193,12 +199,16 @@ export async function handleSmartNotificationsWebhook(
     return;
   }
 
-  const eventType =
-    parsed.eventType === 'sms_status' || parsed.SmsSid ? 'sms_status' : 'voice_status';
-  const result = processExotelWebhookEvent({
-    eventType,
+  if (parsed.eventType === 'voice_status' || parsed.CallSid || parsed.callSid) {
+    sendJson(res, 400, {
+      ok: false,
+      error: 'Voice call webhooks are disabled. Only SMS delivery status webhooks are supported.',
+    });
+    return;
+  }
+
+  const result = processExotelSmsWebhookEvent({
     orderId: parsed.orderId ? String(parsed.orderId) : undefined,
-    callSid: parsed.CallSid ? String(parsed.CallSid) : parsed.callSid ? String(parsed.callSid) : undefined,
     smsSid: parsed.SmsSid ? String(parsed.SmsSid) : parsed.smsSid ? String(parsed.smsSid) : undefined,
     status: String(parsed.Status ?? parsed.status ?? ''),
     errorMessage: parsed.errorMessage ? String(parsed.errorMessage) : undefined,
@@ -207,7 +217,7 @@ export async function handleSmartNotificationsWebhook(
   sendJson(res, result.httpStatus, result);
 }
 
-// POST /api/smart-notifications/simulate-webhook (verified admin only, Safe Test Mode only)
+// POST /api/smart-notifications/simulate-webhook (verified admin only, Safe Test Mode, SMS only)
 export async function handleSmartNotificationsSimulateWebhook(
   req: ApiRequest,
   res: ApiResponse
@@ -232,18 +242,23 @@ export async function handleSmartNotificationsSimulateWebhook(
   }
 
   const body = await readJsonBody(req);
-  const eventType = body.eventType === 'sms_status' ? 'sms_status' : 'voice_status';
+  if (body.eventType === 'voice_status') {
+    sendJson(res, 400, {
+      ok: false,
+      error: 'Voice call simulation has been removed. Use SMS notifications only.',
+    });
+    return;
+  }
+
   const webhookPayload = {
-    eventType,
+    eventType: 'sms_status',
     orderId: body.orderId ? String(body.orderId) : undefined,
-    CallSid: body.callSid ? String(body.callSid) : undefined,
     SmsSid: body.smsSid ? String(body.smsSid) : undefined,
-    Status: String(body.status ?? 'no-answer'),
+    Status: String(body.status ?? 'delivered'),
     errorMessage: body.errorMessage ? String(body.errorMessage) : undefined,
     simulatedAt: new Date().toISOString(),
   };
 
-  // Sign and verify through the exact same HMAC-SHA256 verification path
   const rawBody = JSON.stringify(webhookPayload);
   const signature = signWebhookPayload(rawBody, getActiveWebhookSecret());
   const verified = verifyWebhookSignature(rawBody, signature, getActiveWebhookSecret());
@@ -252,10 +267,8 @@ export async function handleSmartNotificationsSimulateWebhook(
     return;
   }
 
-  const result = processExotelWebhookEvent({
-    eventType,
+  const result = processExotelSmsWebhookEvent({
     orderId: webhookPayload.orderId,
-    callSid: webhookPayload.CallSid,
     smsSid: webhookPayload.SmsSid,
     status: webhookPayload.Status,
     errorMessage: webhookPayload.errorMessage,
@@ -267,7 +280,7 @@ export async function handleSmartNotificationsSimulateWebhook(
   });
 }
 
-// DELETE /api/smart-notifications/clear-simulated (verified admin only, Safe Test Mode only)
+// DELETE /api/smart-notifications/clear-simulated (verified admin only)
 export async function handleSmartNotificationsClearSimulated(
   req: ApiRequest,
   res: ApiResponse

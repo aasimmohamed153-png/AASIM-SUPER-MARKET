@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import {
-  TAMIL_VOICE_NAME,
   buildAdminNewOrderSmsText,
-  buildTamilFallbackSmsText,
-  buildTamilVoiceScript,
+  buildCustomerOrderSmsText,
   clearSimulatedRecords,
   getSmartNotificationConfig,
+  getSmartNotificationStatusSummary,
   listSmartNotificationRecords,
+  maskPhoneNumber,
   normalizeIndianPhone,
-  processExotelWebhookEvent,
+  processExotelSmsWebhookEvent,
   resetSmartNotificationStoreForTests,
   signWebhookPayload,
-  triggerNewOrderAdminSms,
-  triggerOrderPackedVoiceCall,
+  triggerNewOrderSmsNotifications,
+  triggerOrderStatusCustomerSms,
   verifyWebhookSignature,
 } from '../server/smartNotifications.js';
 
@@ -21,16 +21,21 @@ beforeEach(() => {
   resetSmartNotificationStoreForTests();
 });
 
-describe('ASM Smart Order Notification System (Safe Test Mode)', () => {
-  it('stays strictly in Safe Test Mode with empty credentials', () => {
+describe('ASM Order SMS Notification System (SMS Only · Safe Test Mode)', () => {
+  it('stays strictly in Test Mode with empty credentials and exposes SMS-only status summary', () => {
     const cfg = getSmartNotificationConfig();
     assert.equal(cfg.testMode, true);
     assert.equal(cfg.exotelConfigured, false);
-    assert.equal(cfg.googleTtsConfigured, false);
+
+    const summary = getSmartNotificationStatusSummary(true);
+    assert.equal(summary.channel, 'sms_only');
+    assert.equal(summary.testMode, true);
+    assert.equal('tamilVoice' in summary, false);
+    assert.equal('ttsProvider' in summary, false);
   });
 
-  it('Scenario 1: New order triggers simulated Admin SMS with Order ID, name, total and location', () => {
-    const res = triggerNewOrderAdminSms({
+  it('Order Placed triggers Admin SMS + Customer order confirmation SMS with masked phone', () => {
+    const res = triggerNewOrderSmsNotifications({
       orderId: 'ord_s1',
       orderNumber: 'ASM-100101',
       userId: 'user_1',
@@ -45,17 +50,21 @@ describe('ASM Smart Order Notification System (Safe Test Mode)', () => {
     assert.equal(res.ok, true);
     assert.equal(res.testMode, true);
     assert.equal(res.duplicate, false);
+    assert.equal(res.customerDuplicate, false);
     assert.equal(res.status, 'simulated_sent');
-    assert.equal(res.record.adminSmsStatus, 'simulated_sent');
+    assert.equal(res.customerStatus, 'simulated_sent');
+    assert.equal(res.record.notificationType, 'order_placed');
+    assert.equal(res.record.maskedCustomerPhone, '+9198*****345');
     assert.match(res.record.adminSmsMessage || '', /ASM-100101/);
     assert.match(res.record.adminSmsMessage || '', /Karthik Raman/);
     assert.match(res.record.adminSmsMessage || '', /1490/);
     assert.match(res.record.adminSmsMessage || '', /Kadayanallur - 627751/);
-    assert.equal(res.record.customerPhone, '+919840012345');
+    assert.match(res.record.customerSmsMessage || '', /ASM-100101/);
+    assert.match(res.record.customerSmsMessage || '', /confirmed/i);
   });
 
-  it('Scenario 2: Admin marks Packed triggers simulated Tamil AI voice call (ta-IN-Neural2-A)', () => {
-    triggerNewOrderAdminSms({
+  it('Order lifecycle status updates trigger Packed, Out for Delivery, and Delivered SMS', () => {
+    triggerNewOrderSmsNotifications({
       orderId: 'ord_s2',
       orderNumber: 'ASM-100102',
       userId: 'user_2',
@@ -67,7 +76,7 @@ describe('ASM Smart Order Notification System (Safe Test Mode)', () => {
       notificationConsent: true,
     });
 
-    const call = triggerOrderPackedVoiceCall({
+    const packed = triggerOrderStatusCustomerSms({
       orderId: 'ord_s2',
       orderNumber: 'ASM-100102',
       customerName: 'Meenakshi',
@@ -76,82 +85,44 @@ describe('ASM Smart Order Notification System (Safe Test Mode)', () => {
       nextStatus: 'packed',
       notificationConsent: true,
     });
+    assert.equal(packed.ok, true);
+    assert.equal(packed.status, 'simulated_sent');
+    assert.equal(packed.notificationType, 'order_packed');
+    assert.match(packed.record.customerSmsMessage || '', /packed/i);
 
-    assert.equal(call.ok, true);
-    assert.equal(call.testMode, true);
-    assert.equal(call.status, 'simulated_ringing');
-    assert.ok(call.voiceCallSid?.startsWith('SIM_CALL_'));
-    assert.equal(call.record.voiceTtsVoice, TAMIL_VOICE_NAME);
-    assert.match(call.record.voiceScriptTa || '', /AASIM SUPER MARKET/);
-    assert.match(call.record.voiceScriptTa || '', /Meenakshi/);
-    assert.match(call.record.voiceScriptTa || '', /ASM-100102/);
-    assert.match(call.record.voiceScriptTa || '', /பேக் செய்யப்பட்டு/);
-  });
-
-  it('Scenario 3: Customer does not answer (no-answer / busy / rejected / failed) triggers automatic Tamil fallback SMS', () => {
-    const failureStatuses = ['no-answer', 'busy', 'rejected', 'failed'] as const;
-
-    failureStatuses.forEach((status, idx) => {
-      const orderId = `ord_s3_${idx}`;
-      const orderNumber = `ASM-10030${idx}`;
-      const call = triggerOrderPackedVoiceCall({
-        orderId,
-        orderNumber,
-        customerName: 'Senthil',
-        customerPhone: '9840033333',
-        previousStatus: 'placed',
-        nextStatus: 'packed',
-        notificationConsent: true,
-      });
-
-      const hook = processExotelWebhookEvent({
-        eventType: 'voice_status',
-        orderId,
-        callSid: call.voiceCallSid,
-        status,
-      });
-
-      assert.equal(hook.ok, true);
-      assert.equal(hook.httpStatus, 200);
-      assert.equal(hook.fallbackTriggered, true);
-      assert.equal(hook.record?.voiceCallStatus, status);
-      assert.equal(hook.record?.fallbackSmsStatus, 'simulated_sent');
-      assert.equal(
-        hook.record?.fallbackSmsMessage,
-        `வணக்கம்! உங்கள் AASIM SUPER MARKET ஆர்டர் #${orderNumber} பேக் செய்யப்பட்டுள்ளது. விரைவில் டெலிவரி செய்யப்படும். நன்றி!`
-      );
-    });
-  });
-
-  it('Scenario 4: Customer answers -> NO fallback SMS is sent', () => {
-    const call = triggerOrderPackedVoiceCall({
-      orderId: 'ord_s4',
-      orderNumber: 'ASM-100401',
-      customerName: 'Priya',
-      customerPhone: '9840044444',
-      previousStatus: 'placed',
-      nextStatus: 'packed',
+    const out = triggerOrderStatusCustomerSms({
+      orderId: 'ord_s2',
+      orderNumber: 'ASM-100102',
+      customerName: 'Meenakshi',
+      customerPhone: '+91 98400 22222',
+      previousStatus: 'packed',
+      nextStatus: 'out_for_delivery',
       notificationConsent: true,
     });
+    assert.equal(out.ok, true);
+    assert.equal(out.status, 'simulated_sent');
+    assert.equal(out.notificationType, 'out_for_delivery');
+    assert.match(out.record.customerSmsMessage || '', /out for delivery/i);
 
-    const hook = processExotelWebhookEvent({
-      eventType: 'voice_status',
-      orderId: 'ord_s4',
-      callSid: call.voiceCallSid,
-      status: 'answered',
+    const delivered = triggerOrderStatusCustomerSms({
+      orderId: 'ord_s2',
+      orderNumber: 'ASM-100102',
+      customerName: 'Meenakshi',
+      customerPhone: '+91 98400 22222',
+      previousStatus: 'out_for_delivery',
+      nextStatus: 'delivered',
+      notificationConsent: true,
     });
-
-    assert.equal(hook.ok, true);
-    assert.equal(hook.fallbackTriggered, false);
-    assert.equal(hook.record?.voiceCallStatus, 'answered');
-    assert.equal(hook.record?.fallbackSmsStatus, 'skipped_not_needed');
-    assert.equal(hook.record?.attempts.fallbackSms, 0);
+    assert.equal(delivered.ok, true);
+    assert.equal(delivered.status, 'simulated_sent');
+    assert.equal(delivered.notificationType, 'order_delivered');
+    assert.match(delivered.record.customerSmsMessage || '', /delivered/i);
+    assert.equal(delivered.record.attempts.customerSms, 4);
   });
 
-  it('Scenario 5: Duplicate events never send duplicate SMS or voice calls', () => {
-    // Duplicate Admin SMS
-    const firstSms = triggerNewOrderAdminSms({
-      orderId: 'ord_s5',
+  it('prevents duplicate Admin SMS and duplicate Customer SMS per notification type', () => {
+    const first = triggerNewOrderSmsNotifications({
+      orderId: 'ord_dup',
       orderNumber: 'ASM-100501',
       userId: 'user_5',
       customerName: 'Fathima',
@@ -161,8 +132,8 @@ describe('ASM Smart Order Notification System (Safe Test Mode)', () => {
       grandTotal: 600,
       notificationConsent: true,
     });
-    const dupSms = triggerNewOrderAdminSms({
-      orderId: 'ord_s5',
+    const dup = triggerNewOrderSmsNotifications({
+      orderId: 'ord_dup',
       orderNumber: 'ASM-100501',
       userId: 'user_5',
       customerName: 'Fathima',
@@ -172,14 +143,16 @@ describe('ASM Smart Order Notification System (Safe Test Mode)', () => {
       grandTotal: 600,
       notificationConsent: true,
     });
-    assert.equal(firstSms.duplicate, false);
-    assert.equal(dupSms.duplicate, true);
-    assert.equal(dupSms.status, 'skipped_duplicate');
-    assert.equal(dupSms.record.attempts.adminSms, 1);
+    assert.equal(first.duplicate, false);
+    assert.equal(dup.duplicate, true);
+    assert.equal(dup.customerDuplicate, true);
+    assert.equal(dup.status, 'skipped_duplicate');
+    assert.equal(dup.customerStatus, 'skipped_duplicate');
+    assert.equal(dup.record.attempts.adminSms, 1);
+    assert.equal(dup.record.attempts.customerSms, 1);
 
-    // Duplicate Packed voice call
-    const firstCall = triggerOrderPackedVoiceCall({
-      orderId: 'ord_s5',
+    const p1 = triggerOrderStatusCustomerSms({
+      orderId: 'ord_dup',
       orderNumber: 'ASM-100501',
       customerName: 'Fathima',
       customerPhone: '9840055555',
@@ -187,8 +160,8 @@ describe('ASM Smart Order Notification System (Safe Test Mode)', () => {
       nextStatus: 'packed',
       notificationConsent: true,
     });
-    const dupCall = triggerOrderPackedVoiceCall({
-      orderId: 'ord_s5',
+    const p2 = triggerOrderStatusCustomerSms({
+      orderId: 'ord_dup',
       orderNumber: 'ASM-100501',
       customerName: 'Fathima',
       customerPhone: '9840055555',
@@ -196,40 +169,29 @@ describe('ASM Smart Order Notification System (Safe Test Mode)', () => {
       nextStatus: 'packed',
       notificationConsent: true,
     });
-    assert.equal(firstCall.duplicate, false);
-    assert.equal(dupCall.duplicate, true);
-    assert.equal(dupCall.status, 'skipped_duplicate');
-    assert.equal(dupCall.record.attempts.voiceCall, 1);
-
-    // Duplicate no-answer webhook -> only 1 fallback SMS
-    const hook1 = processExotelWebhookEvent({
-      eventType: 'voice_status',
-      orderId: 'ord_s5',
-      callSid: firstCall.voiceCallSid,
-      status: 'no-answer',
-    });
-    const hook2 = processExotelWebhookEvent({
-      eventType: 'voice_status',
-      orderId: 'ord_s5',
-      callSid: firstCall.voiceCallSid,
-      status: 'no-answer',
-    });
-    const hook3 = processExotelWebhookEvent({
-      eventType: 'voice_status',
-      orderId: 'ord_s5',
-      callSid: firstCall.voiceCallSid,
-      status: 'busy',
-    });
-    assert.equal(hook1.fallbackTriggered, true);
-    assert.equal(hook2.duplicate, true);
-    assert.equal(hook2.fallbackTriggered, false);
-    assert.equal(hook3.duplicate, true);
-    assert.equal(hook3.fallbackTriggered, false);
-    assert.equal(hook3.record?.attempts.fallbackSms, 1);
+    assert.equal(p1.duplicate, false);
+    assert.equal(p2.duplicate, true);
+    assert.equal(p2.status, 'skipped_duplicate');
+    assert.equal(p2.record.attempts.byType.order_packed, 1);
   });
 
-  it('Enforces customer consent and ignores non-packed status transitions', () => {
-    const noConsent = triggerOrderPackedVoiceCall({
+  it('respects customer SMS consent opt-out and ignores unsupported status transitions', () => {
+    const orderNoConsent = triggerNewOrderSmsNotifications({
+      orderId: 'ord_nc',
+      orderNumber: 'ASM-100601',
+      userId: 'user_nc',
+      customerName: 'Anbu',
+      customerPhone: '9840066666',
+      city: 'Kadayanallur',
+      pincode: '627751',
+      grandTotal: 500,
+      notificationConsent: false,
+    });
+    // Admin alert still sends for operational fulfillment; customer SMS is skipped
+    assert.equal(orderNoConsent.status, 'simulated_sent');
+    assert.equal(orderNoConsent.customerStatus, 'skipped_no_consent');
+
+    const packedNoConsent = triggerOrderStatusCustomerSms({
       orderId: 'ord_nc',
       orderNumber: 'ASM-100601',
       customerName: 'Anbu',
@@ -238,24 +200,23 @@ describe('ASM Smart Order Notification System (Safe Test Mode)', () => {
       nextStatus: 'packed',
       notificationConsent: false,
     });
-    assert.equal(noConsent.status, 'skipped_no_consent');
-    assert.equal(noConsent.record.fallbackSmsStatus, 'skipped_no_consent');
+    assert.equal(packedNoConsent.status, 'skipped_no_consent');
 
-    const nonPacked = triggerOrderPackedVoiceCall({
-      orderId: 'ord_np',
-      orderNumber: 'ASM-100602',
+    const cancelled = triggerOrderStatusCustomerSms({
+      orderId: 'ord_nc',
+      orderNumber: 'ASM-100601',
       customerName: 'Anbu',
       customerPhone: '9840066666',
-      previousStatus: 'packed',
-      nextStatus: 'out_for_delivery',
+      previousStatus: 'placed',
+      nextStatus: 'cancelled',
       notificationConsent: true,
     });
-    assert.equal(nonPacked.status, 'skipped_not_packed_transition');
+    assert.equal(cancelled.status, 'skipped_unsupported_status');
   });
 
-  it('Verifies HMAC-SHA256 webhook signatures strictly and normalizes Indian phone numbers', () => {
+  it('verifies HMAC-SHA256 SMS delivery webhooks and rejects invalid statuses', () => {
     const secret = 'test-webhook-signing-secret';
-    const rawBody = JSON.stringify({ CallSid: 'SIM_CALL_1', Status: 'no-answer' });
+    const rawBody = JSON.stringify({ SmsSid: 'SIM_SMS_CUST_1', Status: 'delivered' });
     const sig = signWebhookPayload(rawBody, secret);
 
     assert.equal(verifyWebhookSignature(rawBody, sig, secret), true);
@@ -263,19 +224,68 @@ describe('ASM Smart Order Notification System (Safe Test Mode)', () => {
     assert.equal(verifyWebhookSignature(rawBody, 'sha256=deadbeef', secret), false);
     assert.equal(verifyWebhookSignature(rawBody, undefined, secret), false);
 
+    const created = triggerNewOrderSmsNotifications({
+      orderId: 'ord_wh',
+      orderNumber: 'ASM-100701',
+      userId: 'user_wh',
+      customerName: 'Selvi',
+      customerPhone: '9840077777',
+      city: 'Chennai',
+      pincode: '600020',
+      grandTotal: 900,
+      notificationConsent: true,
+    });
+
+    const bad = processExotelSmsWebhookEvent({
+      orderId: 'ord_wh',
+      smsSid: created.record.customerSmsProviderId,
+      status: 'no-answer',
+    });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.httpStatus, 400);
+
+    const failHook = processExotelSmsWebhookEvent({
+      orderId: 'ord_wh',
+      smsSid: created.record.customerSmsProviderId,
+      status: 'failed',
+      errorMessage: 'DLT template mismatch',
+    });
+    assert.equal(failHook.ok, true);
+    assert.equal(failHook.record?.customerSmsStatus, 'failed');
+    assert.equal(failHook.record?.lastError, 'DLT template mismatch');
+
+    const dupHook = processExotelSmsWebhookEvent({
+      orderId: 'ord_wh',
+      smsSid: created.record.customerSmsProviderId,
+      status: 'failed',
+    });
+    assert.equal(dupHook.duplicate, true);
+  });
+
+  it('normalizes and masks Indian phone numbers and generates SMS templates cleanly', () => {
     assert.equal(normalizeIndianPhone('9840012345'), '+919840012345');
     assert.equal(normalizeIndianPhone('09840012345'), '+919840012345');
     assert.equal(normalizeIndianPhone('+91 98400-12345'), '+919840012345');
     assert.equal(normalizeIndianPhone('12345'), null);
+    assert.equal(maskPhoneNumber('9840012345'), '+9198*****345');
 
-    // Quick template smoke checks
-    assert.match(buildAdminNewOrderSmsText({ orderNumber: 'A1', customerName: 'B', grandTotal: 99, deliveryLocation: 'Chennai' }), /Rs\.99/);
-    assert.match(buildTamilVoiceScript({ orderNumber: 'A1' }), /AASIM SUPER MARKET/);
-    assert.match(buildTamilFallbackSmsText('A1'), /#A1/);
+    assert.match(
+      buildAdminNewOrderSmsText({
+        orderNumber: 'A1',
+        customerName: 'B',
+        grandTotal: 99,
+        deliveryLocation: 'Chennai',
+      }),
+      /Rs\.99/
+    );
+    assert.match(buildCustomerOrderSmsText('order_placed', 'A1'), /confirmed/i);
+    assert.match(buildCustomerOrderSmsText('order_packed', 'A1'), /packed/i);
+    assert.match(buildCustomerOrderSmsText('out_for_delivery', 'A1'), /out for delivery/i);
+    assert.match(buildCustomerOrderSmsText('order_delivered', 'A1'), /delivered/i);
   });
 
   it('clearSimulatedRecords removes only sim_ord_* records and preserves real order logs', () => {
-    triggerNewOrderAdminSms({
+    triggerNewOrderSmsNotifications({
       orderId: 'ord_real_1',
       orderNumber: 'ASM-999001',
       userId: 'user_real',
@@ -286,7 +296,7 @@ describe('ASM Smart Order Notification System (Safe Test Mode)', () => {
       grandTotal: 1500,
       notificationConsent: true,
     });
-    triggerNewOrderAdminSms({
+    triggerNewOrderSmsNotifications({
       orderId: 'sim_ord_1923',
       orderNumber: 'ASM-SIM-1923',
       userId: 'user_admin',

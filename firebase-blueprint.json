@@ -218,7 +218,7 @@
     },
     "SmartNotificationLog": {
       "title": "SmartNotificationLog",
-      "description": "SMS and Tamil AI voice call notification history and idempotency tracking per order",
+      "description": "SMS-only order notification history and idempotency tracking per order",
       "type": "object",
       "properties": {
         "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -226,24 +226,23 @@
         "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "customerName": { "type": "string", "maxLength": 100 },
         "customerPhone": { "type": "string", "maxLength": 28 },
+        "maskedCustomerPhone": { "type": "string", "maxLength": 28 },
         "adminPhone": { "type": "string", "maxLength": 40 },
         "deliveryLocation": { "type": "string", "maxLength": 120 },
         "grandTotal": { "type": "number" },
         "notificationConsent": { "type": "boolean" },
-        "adminSmsStatus": { "type": "string", "enum": ["pending", "simulated_sent", "sent", "failed", "skipped_duplicate", "skipped_not_needed", "skipped_no_consent"] },
+        "notificationType": { "type": "string", "enum": ["order_placed", "order_packed", "out_for_delivery", "order_delivered"] },
+        "adminSmsStatus": { "type": "string", "enum": ["pending", "simulated_sent", "sent", "failed", "skipped_duplicate", "skipped_no_consent", "skipped_unsupported_status"] },
         "adminSmsProviderId": { "type": "string", "maxLength": 120 },
         "adminSmsError": { "type": "string", "maxLength": 400 },
-        "voiceCallStatus": { "type": "string", "enum": ["pending", "simulated_ringing", "answered", "no-answer", "busy", "rejected", "failed", "skipped_duplicate", "skipped_not_packed_transition", "skipped_no_consent"] },
-        "voiceCallSid": { "type": "string", "maxLength": 120 },
-        "voiceCallError": { "type": "string", "maxLength": 400 },
-        "fallbackSmsStatus": { "type": "string", "enum": ["pending", "simulated_sent", "sent", "failed", "skipped_duplicate", "skipped_not_needed", "skipped_no_consent"] },
-        "fallbackSmsProviderId": { "type": "string", "maxLength": 120 },
-        "fallbackSmsError": { "type": "string", "maxLength": 400 },
+        "customerSmsStatus": { "type": "string", "enum": ["pending", "simulated_sent", "sent", "failed", "skipped_duplicate", "skipped_no_consent", "skipped_unsupported_status"] },
+        "customerSmsProviderId": { "type": "string", "maxLength": 120 },
+        "customerSmsError": { "type": "string", "maxLength": 400 },
         "lastError": { "type": "string", "maxLength": 400 },
         "testMode": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["orderId", "orderNumber", "userId", "customerPhone", "notificationConsent", "adminSmsStatus", "voiceCallStatus", "fallbackSmsStatus", "testMode", "updatedAt"]
+      "required": ["orderId", "orderNumber", "userId", "customerPhone", "notificationConsent", "notificationType", "adminSmsStatus", "customerSmsStatus", "testMode", "updatedAt"]
     }
   },
   "firestore": {
@@ -305,7 +304,7 @@
     },
     "/smartNotificationLogs/{orderId}": {
       "schema": { "$ref": "#/entities/SmartNotificationLog" },
-      "description": "ASM Smart Order SMS and Tamil AI voice notification history and idempotency records"
+      "description": "ASM SMS-only order notification history and idempotency records"
     }
   }
 }

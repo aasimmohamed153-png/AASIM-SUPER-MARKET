@@ -347,7 +347,7 @@ export function CheckoutPage() {
           // Non-blocking: Cloud Function may have already created the idempotency log.
         }
 
-        // Fire Smart Order Admin SMS alert in Safe Test Mode (never blocks or cancels order).
+        // Fire Admin new-order SMS + Customer confirmation SMS in Safe Test Mode (never blocks or cancels order).
         try {
           const idToken = await user.getIdToken();
           const smsRes = await fetch('/api/smart-notifications/new-order', {
@@ -370,35 +370,48 @@ export function CheckoutPage() {
           });
           const smsData = (await smsRes.json()) as {
             status?: string;
+            customerStatus?: string;
             testMode?: boolean;
             record?: {
-              customerPhone?: string;
+              maskedCustomerPhone?: string;
               adminPhone?: string;
               deliveryLocation?: string;
+              notificationType?: string;
               adminSmsStatus?: string;
               adminSmsProviderId?: string;
               adminSmsError?: string;
-              voiceCallStatus?: string;
-              fallbackSmsStatus?: string;
+              customerSmsStatus?: string;
+              customerSmsProviderId?: string;
+              customerSmsError?: string;
               lastError?: string;
             };
           };
           const rec = smsData.record;
+          const fallbackMasked =
+            values.customerPhone.replace(/\D/g, '').length >= 10
+              ? `+91${values.customerPhone.replace(/\D/g, '').slice(-10, -8)}*****${values.customerPhone.replace(/\D/g, '').slice(-3)}`
+              : '***';
+          const maskedPhone = String(rec?.maskedCustomerPhone || fallbackMasked).slice(0, 28);
           await setDoc(doc(db, 'smartNotificationLogs', orderId), {
             orderId,
             orderNumber,
             userId: user.uid,
             customerName: values.customerName.slice(0, 100),
-            customerPhone: String(rec?.customerPhone || values.customerPhone).slice(0, 28),
-            adminPhone: String(rec?.adminPhone || '+919000000000 (TEST)').slice(0, 40),
+            customerPhone: maskedPhone,
+            maskedCustomerPhone: maskedPhone,
+            adminPhone: String(rec?.adminPhone || '+9190*****000 (TEST)').slice(0, 40),
             deliveryLocation: String(rec?.deliveryLocation || `${values.city} - ${values.pincode}`).slice(0, 120),
             grandTotal: totalsSnapshot.grandTotal,
             notificationConsent: Boolean(values.notificationConsent),
+            notificationType: rec?.notificationType || 'order_placed',
             adminSmsStatus: rec?.adminSmsStatus || (smsRes.ok ? 'simulated_sent' : 'failed'),
             ...(rec?.adminSmsProviderId ? { adminSmsProviderId: rec.adminSmsProviderId.slice(0, 120) } : {}),
             ...(rec?.adminSmsError ? { adminSmsError: rec.adminSmsError.slice(0, 400) } : {}),
-            voiceCallStatus: rec?.voiceCallStatus || 'pending',
-            fallbackSmsStatus: rec?.fallbackSmsStatus || 'pending',
+            customerSmsStatus:
+              rec?.customerSmsStatus ||
+              (values.notificationConsent ? (smsRes.ok ? 'simulated_sent' : 'failed') : 'skipped_no_consent'),
+            ...(rec?.customerSmsProviderId ? { customerSmsProviderId: rec.customerSmsProviderId.slice(0, 120) } : {}),
+            ...(rec?.customerSmsError ? { customerSmsError: rec.customerSmsError.slice(0, 400) } : {}),
             ...(rec?.lastError ? { lastError: rec.lastError.slice(0, 400) } : {}),
             testMode: Boolean(smsData.testMode ?? true),
             updatedAt: serverTimestamp(),
@@ -618,8 +631,8 @@ export function CheckoutPage() {
               />
               <span className="text-xs text-[#4B524F] leading-relaxed">
                 {language === 'ta'
-                  ? 'எனது ஆர்டர் தொடர்பான SMS மற்றும் தமிழ் குரல் அழைப்பு அறிவிப்புகளை AASIM SUPER MARKET-இலிருந்து பெற சம்மதிக்கிறேன். (எப்போது வேண்டுமானாலும் நிறுத்தலாம்.)'
-                  : 'I consent to receive transactional order SMS and an automated Tamil voice call when my order is packed from AASIM SUPER MARKET. You can opt out anytime.'}
+                  ? 'எனது ஆர்டர் உறுதிப்படுத்தல், பேக் செய்யப்பட்ட நிலை, டெலிவரிக்கு புறப்பட்ட நிலை மற்றும் டெலிவரி உறுதிப்படுத்தல் SMS அறிவிப்புகளை AASIM SUPER MARKET-இலிருந்து பெற சம்மதிக்கிறேன். (எப்போது வேண்டுமானாலும் நிறுத்தலாம்.)'
+                  : 'I consent to receive transactional order SMS updates (confirmation, packed, out for delivery, and delivered) from AASIM SUPER MARKET. You can opt out anytime.'}
               </span>
             </label>
           </div>

@@ -18,31 +18,26 @@ export type SmsDeliveryStatus =
   | 'sent'
   | 'failed'
   | 'skipped_duplicate'
-  | 'skipped_not_needed'
-  | 'skipped_no_consent';
+  | 'skipped_no_consent'
+  | 'skipped_unsupported_status';
 
-export type VoiceCallStatus =
-  | 'pending'
-  | 'simulated_ringing'
-  | 'answered'
-  | 'no-answer'
-  | 'busy'
-  | 'rejected'
-  | 'failed'
-  | 'skipped_duplicate'
-  | 'skipped_not_packed_transition'
-  | 'skipped_no_consent';
+export type OrderSmsNotificationType =
+  | 'order_placed'
+  | 'order_packed'
+  | 'out_for_delivery'
+  | 'order_delivered';
 
-export type SimulatedCallOutcome = 'answered' | 'no-answer' | 'busy' | 'rejected' | 'failed';
+export type OrderSmsStatusTarget = 'packed' | 'out_for_delivery' | 'delivered';
 
 export interface SmartNotificationEvent {
   id: string;
   orderId: string;
   orderNumber: string;
-  type: 'admin_sms' | 'packed_voice' | 'fallback_sms' | 'voice_webhook' | 'sms_webhook';
+  notificationType: OrderSmsNotificationType;
+  type: 'admin_sms' | 'customer_sms' | 'sms_webhook';
   status: string;
-  channel: 'exotel_sms' | 'exotel_voice' | 'google_tts' | 'webhook';
-  recipient: string;
+  channel: 'exotel_sms' | 'webhook';
+  recipientMasked: string;
   messagePreview: string;
   providerId?: string;
   errorMessage?: string;
@@ -55,34 +50,29 @@ export interface SmartNotificationRecord {
   orderNumber: string;
   userId: string;
   customerName: string;
-  customerPhone: string;
+  maskedCustomerPhone: string;
   adminPhone: string;
   deliveryLocation: string;
   grandTotal: number;
   notificationConsent: boolean;
+  notificationType: OrderSmsNotificationType;
   adminSmsStatus: SmsDeliveryStatus;
   adminSmsProviderId?: string;
   adminSmsMessage?: string;
   adminSmsError?: string;
   adminSmsAt?: string;
-  voiceCallStatus: VoiceCallStatus;
-  voiceCallSid?: string;
-  voiceScriptTa?: string;
-  voiceTtsVoice?: string;
-  voiceCallError?: string;
-  voiceCallAt?: string;
-  voiceAnsweredAt?: string;
-  fallbackSmsStatus: SmsDeliveryStatus;
-  fallbackSmsProviderId?: string;
-  fallbackSmsMessage?: string;
-  fallbackSmsError?: string;
-  fallbackSmsAt?: string;
+  customerSmsStatus: SmsDeliveryStatus;
+  customerSmsProviderId?: string;
+  customerSmsMessage?: string;
+  customerSmsError?: string;
+  customerSmsAt?: string;
+  customerSmsHistory: Partial<Record<OrderSmsNotificationType, SmsDeliveryStatus>>;
   lastError?: string;
   testMode: boolean;
   attempts: {
     adminSms: number;
-    voiceCall: number;
-    fallbackSms: number;
+    customerSms: number;
+    byType: Partial<Record<OrderSmsNotificationType, number>>;
   };
   events: SmartNotificationEvent[];
   updatedAt: string;
@@ -95,16 +85,16 @@ export interface SmartNotificationProviderConfig {
   exotelApiKey: string;
   exotelApiToken: string;
   exotelSubdomain: string;
-  exotelCallerId: string;
   exotelSmsSenderId: string;
   exotelDltEntityId: string;
   exotelDltTemplateAdminOrder: string;
-  exotelDltTemplateCustomerPackedTa: string;
+  exotelDltTemplateCustomerOrderPlaced: string;
+  exotelDltTemplateCustomerPacked: string;
+  exotelDltTemplateCustomerOutForDelivery: string;
+  exotelDltTemplateCustomerDelivered: string;
   exotelWebhookSecret: string;
-  googleTtsApiKey: string;
   appUrl: string;
   exotelConfigured: boolean;
-  googleTtsConfigured: boolean;
   adminPhoneConfigured: boolean;
 }
 
@@ -114,20 +104,15 @@ const ephemeralTestWebhookSecret = crypto.randomBytes(32).toString('hex');
 // Cross-request in-memory store & idempotency locks (paired with Firestore smartNotificationLogs)
 const recordsByOrderId = new Map<string, SmartNotificationRecord>();
 const idempotencyKeys = new Set<string>();
-const voiceCallSidToOrderId = new Map<string, string>();
-const smsSidToOrderId = new Map<string, { orderId: string; target: 'admin' | 'fallback' }>();
-
-export const TAMIL_VOICE_NAME = 'ta-IN-Neural2-A';
-export const TAMIL_FALLBACK_BASE_TEMPLATE =
-  'வணக்கம்! உங்கள் AASIM SUPER MARKET ஆர்டர் #ORDER_ID பேக் செய்யப்பட்டுள்ளது. விரைவில் டெலிவரி செய்யப்படும். நன்றி!';
-export const TAMIL_VOICE_BASE_SCRIPT =
-  'வணக்கம்! AASIM SUPER MARKET-இலிருந்து பேசுகிறோம். நீங்கள் ஆர்டர் செய்த பொருட்கள் அனைத்தும் பேக் செய்யப்பட்டுவிட்டன. உங்கள் ஆர்டர் விரைவில் டெலிவரி செய்யப்படும். நன்றி!';
+const smsSidToOrderTarget = new Map<
+  string,
+  { orderId: string; target: 'admin' | 'customer'; notificationType: OrderSmsNotificationType }
+>();
 
 export function resetSmartNotificationStoreForTests(): void {
   recordsByOrderId.clear();
   idempotencyKeys.clear();
-  voiceCallSidToOrderId.clear();
-  smsSidToOrderId.clear();
+  smsSidToOrderTarget.clear();
 }
 
 export function clearSimulatedRecords(): number {
@@ -136,15 +121,16 @@ export function clearSimulatedRecords(): number {
     if (orderId.startsWith('sim_ord_') || record.orderNumber.startsWith('ASM-SIM-')) {
       recordsByOrderId.delete(orderId);
       removed += 1;
-      if (record.voiceCallSid) voiceCallSidToOrderId.delete(record.voiceCallSid);
-      if (record.adminSmsProviderId) smsSidToOrderId.delete(record.adminSmsProviderId);
-      if (record.fallbackSmsProviderId) smsSidToOrderId.delete(record.fallbackSmsProviderId);
+      for (const [sid, meta] of Array.from(smsSidToOrderTarget.entries())) {
+        if (meta.orderId === orderId) {
+          smsSidToOrderTarget.delete(sid);
+        }
+      }
       for (const key of Array.from(idempotencyKeys)) {
         if (
           key.includes(orderId) ||
-          (record.voiceCallSid && key.includes(record.voiceCallSid)) ||
           (record.adminSmsProviderId && key.includes(record.adminSmsProviderId)) ||
-          (record.fallbackSmsProviderId && key.includes(record.fallbackSmsProviderId))
+          (record.customerSmsProviderId && key.includes(record.customerSmsProviderId))
         ) {
           idempotencyKeys.delete(key);
         }
@@ -160,22 +146,28 @@ export function getSmartNotificationConfig(): SmartNotificationProviderConfig {
   const exotelApiKey = (process.env.EXOTEL_API_KEY || '').trim();
   const exotelApiToken = (process.env.EXOTEL_API_TOKEN || '').trim();
   const exotelSubdomain = (process.env.EXOTEL_SUBDOMAIN || 'api.in.exotel.com').trim();
-  const exotelCallerId = (process.env.EXOTEL_CALLER_ID || '').trim();
   const exotelSmsSenderId = (process.env.EXOTEL_SMS_SENDER_ID || '').trim();
   const exotelDltEntityId = (process.env.EXOTEL_DLT_ENTITY_ID || '').trim();
   const exotelDltTemplateAdminOrder = (process.env.EXOTEL_DLT_TEMPLATE_ADMIN_NEW_ORDER || '').trim();
-  const exotelDltTemplateCustomerPackedTa = (
-    process.env.EXOTEL_DLT_TEMPLATE_CUSTOMER_PACKED_TA || ''
+  const exotelDltTemplateCustomerOrderPlaced = (
+    process.env.EXOTEL_DLT_TEMPLATE_CUSTOMER_ORDER_PLACED || ''
+  ).trim();
+  const exotelDltTemplateCustomerPacked = (
+    process.env.EXOTEL_DLT_TEMPLATE_CUSTOMER_PACKED || ''
+  ).trim();
+  const exotelDltTemplateCustomerOutForDelivery = (
+    process.env.EXOTEL_DLT_TEMPLATE_CUSTOMER_OUT_FOR_DELIVERY || ''
+  ).trim();
+  const exotelDltTemplateCustomerDelivered = (
+    process.env.EXOTEL_DLT_TEMPLATE_CUSTOMER_DELIVERED || ''
   ).trim();
   const exotelWebhookSecret = (process.env.EXOTEL_WEBHOOK_SECRET || '').trim();
-  const googleTtsApiKey = (process.env.GOOGLE_TTS_API_KEY || '').trim();
   const adminPhone = (process.env.ADMIN_NOTIFICATION_PHONE || '').trim();
   const appUrl = (process.env.APP_URL || '').trim();
 
   const exotelConfigured = Boolean(
-    exotelAccountSid && exotelApiKey && exotelApiToken && exotelCallerId
+    exotelAccountSid && exotelApiKey && exotelApiToken && exotelSmsSenderId
   );
-  const googleTtsConfigured = Boolean(googleTtsApiKey);
 
   // Safe Test Mode stays ON whenever NOTIFICATION_TEST_MODE !== 'false' OR credentials are missing
   const testMode = rawMode !== 'false' || !exotelConfigured;
@@ -187,16 +179,16 @@ export function getSmartNotificationConfig(): SmartNotificationProviderConfig {
     exotelApiKey,
     exotelApiToken,
     exotelSubdomain,
-    exotelCallerId,
     exotelSmsSenderId,
     exotelDltEntityId,
     exotelDltTemplateAdminOrder,
-    exotelDltTemplateCustomerPackedTa,
+    exotelDltTemplateCustomerOrderPlaced,
+    exotelDltTemplateCustomerPacked,
+    exotelDltTemplateCustomerOutForDelivery,
+    exotelDltTemplateCustomerDelivered,
     exotelWebhookSecret,
-    googleTtsApiKey,
     appUrl,
     exotelConfigured,
-    googleTtsConfigured,
     adminPhoneConfigured: Boolean(normalizeIndianPhone(adminPhone)),
   };
 }
@@ -222,8 +214,28 @@ export function normalizeIndianPhone(raw: unknown): string | null {
 
 export function maskPhoneNumber(phone: string): string {
   const normalized = normalizeIndianPhone(phone);
-  if (!normalized) return phone ? '***' : 'Not configured';
+  if (!normalized) {
+    const clean = String(phone || '').trim();
+    if (!clean) return 'Not provided';
+    if (clean.includes('*')) return clean;
+    return clean.length <= 4 ? '***' : `${clean.slice(0, 2)}*****${clean.slice(-2)}`;
+  }
   return `${normalized.slice(0, 5)}*****${normalized.slice(-3)}`;
+}
+
+export function mapOrderStatusToSmsType(status: string): OrderSmsNotificationType | null {
+  switch (String(status || '').trim().toLowerCase()) {
+    case 'placed':
+      return 'order_placed';
+    case 'packed':
+      return 'order_packed';
+    case 'out_for_delivery':
+      return 'out_for_delivery';
+    case 'delivered':
+      return 'order_delivered';
+    default:
+      return null;
+  }
 }
 
 export function buildAdminNewOrderSmsText(params: {
@@ -239,40 +251,40 @@ export function buildAdminNewOrderSmsText(params: {
   return `AASIM SUPER MARKET: New Order #${safeOrder} | Customer: ${safeName} | Total: Rs.${safeTotal} | Delivery: ${safeLoc}`;
 }
 
-export function buildTamilVoiceScript(params: {
-  customerName?: string;
-  orderNumber: string;
-}): string {
-  const cleanName = (params.customerName || '').trim().slice(0, 40);
-  const cleanOrder = params.orderNumber.trim().slice(0, 32);
-  if (!cleanName) {
-    return `${TAMIL_VOICE_BASE_SCRIPT} ஆர்டர் எண்: ${cleanOrder}.`;
+export function buildCustomerOrderSmsText(
+  notificationType: OrderSmsNotificationType,
+  orderNumber: string
+): string {
+  const safeOrder = orderNumber.trim().slice(0, 32);
+  switch (notificationType) {
+    case 'order_placed':
+      return `AASIM SUPER MARKET: Order #${safeOrder} confirmed! Thank you for shopping with us. We will update you by SMS as soon as it is packed.`;
+    case 'order_packed':
+      return `AASIM SUPER MARKET: Your order #${safeOrder} has been packed and is getting ready for dispatch.`;
+    case 'out_for_delivery':
+      return `AASIM SUPER MARKET: Your order #${safeOrder} is out for delivery and will reach you soon.`;
+    case 'order_delivered':
+      return `AASIM SUPER MARKET: Your order #${safeOrder} has been delivered. Thank you for choosing AASIM SUPER MARKET!`;
   }
-  return `வணக்கம் ${cleanName}! AASIM SUPER MARKET-இலிருந்து பேசுகிறோம். உங்கள் ஆர்டர் எண் ${cleanOrder} பேக் செய்யப்பட்டுவிட்டது. நீங்கள் ஆர்டர் செய்த பொருட்கள் அனைத்தும் விரைவில் டெலிவரி செய்யப்படும். நன்றி!`;
 }
 
-export function buildTamilFallbackSmsText(orderNumber: string): string {
-  const cleanOrder = orderNumber.trim().slice(0, 32);
-  return TAMIL_FALLBACK_BASE_TEMPLATE.replace('ORDER_ID', cleanOrder);
+function getDltTemplateForType(
+  cfg: SmartNotificationProviderConfig,
+  notificationType: OrderSmsNotificationType
+): string {
+  switch (notificationType) {
+    case 'order_placed':
+      return cfg.exotelDltTemplateCustomerOrderPlaced;
+    case 'order_packed':
+      return cfg.exotelDltTemplateCustomerPacked;
+    case 'out_for_delivery':
+      return cfg.exotelDltTemplateCustomerOutForDelivery;
+    case 'order_delivered':
+      return cfg.exotelDltTemplateCustomerDelivered;
+  }
 }
 
-// Exotel + Google Cloud TTS request builders (ready for production, NOT invoked in Safe Test Mode)
-export function buildGoogleCloudTtsPayload(tamilText: string) {
-  return {
-    input: { text: tamilText },
-    voice: {
-      languageCode: 'ta-IN',
-      name: TAMIL_VOICE_NAME,
-      ssmlGender: 'FEMALE',
-    },
-    audioConfig: {
-      audioEncoding: 'MP3',
-      speakingRate: 0.96,
-      pitch: 0.0,
-    },
-  };
-}
-
+// Exotel transactional SMS payload builder (ready for production, NOT invoked in Safe Test Mode)
 export function buildExotelSmsPayload(
   cfg: SmartNotificationProviderConfig,
   to: string,
@@ -290,25 +302,6 @@ export function buildExotelSmsPayload(
       DltTemplateId: dltTemplateId || '{DLT_TEMPLATE_ID}',
       SmsType: 'transactional',
       StatusCallback: cfg.appUrl ? `${cfg.appUrl}/api/smart-notifications/webhook` : undefined,
-    },
-  };
-}
-
-export function buildExotelVoiceCallPayload(
-  cfg: SmartNotificationProviderConfig,
-  to: string,
-  orderNumber: string
-) {
-  return {
-    url: `https://${cfg.exotelSubdomain}/v1/Accounts/${cfg.exotelAccountSid || '{SID}'}/Calls/connect.json`,
-    method: 'POST',
-    fields: {
-      From: to,
-      CallerId: cfg.exotelCallerId || '{EXOTEL_CALLER_ID}',
-      CustomField: orderNumber,
-      StatusCallback: cfg.appUrl ? `${cfg.appUrl}/api/smart-notifications/webhook` : undefined,
-      StatusCallbackEvents: ['terminal', 'answered'],
-      StatusCallbackContentType: 'application/json',
     },
   };
 }
@@ -345,12 +338,14 @@ function getOrCreateRecord(params: {
   deliveryLocation?: string;
   grandTotal?: number;
   notificationConsent?: boolean;
+  notificationType: OrderSmsNotificationType;
 }): SmartNotificationRecord {
   const cfg = getSmartNotificationConfig();
+  const maskedPhone = maskPhoneNumber(params.customerPhone || '');
   const existing = recordsByOrderId.get(params.orderId);
   if (existing) {
     if (params.customerName) existing.customerName = params.customerName;
-    if (params.customerPhone) existing.customerPhone = params.customerPhone;
+    if (params.customerPhone) existing.maskedCustomerPhone = maskedPhone;
     if (params.deliveryLocation) existing.deliveryLocation = params.deliveryLocation;
     if (typeof params.grandTotal === 'number') existing.grandTotal = params.grandTotal;
     if (typeof params.notificationConsent === 'boolean') {
@@ -368,19 +363,20 @@ function getOrCreateRecord(params: {
     orderNumber: params.orderNumber,
     userId: params.userId || '',
     customerName: params.customerName || 'Customer',
-    customerPhone: params.customerPhone || '',
-    adminPhone,
+    maskedCustomerPhone: maskedPhone,
+    adminPhone: maskPhoneNumber(adminPhone) + (adminPhone.includes('(TEST)') ? ' (TEST)' : ''),
     deliveryLocation: params.deliveryLocation || '',
     grandTotal: Number.isFinite(params.grandTotal) ? Number(params.grandTotal) : 0,
     notificationConsent: Boolean(params.notificationConsent),
+    notificationType: params.notificationType,
     adminSmsStatus: 'pending',
-    voiceCallStatus: 'pending',
-    fallbackSmsStatus: 'pending',
+    customerSmsStatus: 'pending',
+    customerSmsHistory: {},
     testMode: cfg.testMode,
     attempts: {
       adminSms: 0,
-      voiceCall: 0,
-      fallbackSms: 0,
+      customerSms: 0,
+      byType: {},
     },
     events: [],
     updatedAt: now,
@@ -389,19 +385,22 @@ function getOrCreateRecord(params: {
   return record;
 }
 
-function appendEvent(record: SmartNotificationRecord, event: Omit<SmartNotificationEvent, 'id' | 'timestamp'>): void {
+function appendEvent(
+  record: SmartNotificationRecord,
+  event: Omit<SmartNotificationEvent, 'id' | 'timestamp'>
+): void {
   record.events.unshift({
     id: makeEventId(event.type),
     timestamp: new Date().toISOString(),
     ...event,
   });
-  if (record.events.length > 25) {
-    record.events = record.events.slice(0, 25);
+  if (record.events.length > 30) {
+    record.events = record.events.slice(0, 30);
   }
   record.updatedAt = new Date().toISOString();
 }
 
-export function triggerNewOrderAdminSms(input: {
+export function triggerNewOrderSmsNotifications(input: {
   orderId: string;
   orderNumber: string;
   userId: string;
@@ -414,121 +413,281 @@ export function triggerNewOrderAdminSms(input: {
 }): {
   ok: boolean;
   status: SmsDeliveryStatus;
+  customerStatus: SmsDeliveryStatus;
   duplicate: boolean;
+  customerDuplicate: boolean;
   testMode: boolean;
   record: SmartNotificationRecord;
 } {
   const cfg = getSmartNotificationConfig();
-  const normalizedCustomerPhone =
-    normalizeIndianPhone(input.customerPhone) || input.customerPhone.trim().slice(0, 20);
+  const normalizedCustomerPhone = normalizeIndianPhone(input.customerPhone);
   const deliveryLocation = [input.city, input.pincode].filter(Boolean).join(' - ');
   const record = getOrCreateRecord({
     orderId: input.orderId,
     orderNumber: input.orderNumber,
     userId: input.userId,
     customerName: input.customerName.trim().slice(0, 100),
-    customerPhone: normalizedCustomerPhone,
+    customerPhone: normalizedCustomerPhone || input.customerPhone.trim().slice(0, 20),
     deliveryLocation,
     grandTotal: input.grandTotal,
     notificationConsent: Boolean(input.notificationConsent),
+    notificationType: 'order_placed',
   });
 
-  const lockKey = `admin_sms:${input.orderId}`;
+  // 1) Admin new-order alert SMS (idempotent per orderId)
+  const adminLockKey = `admin_sms:${input.orderId}`;
+  let adminDuplicate = false;
+  let adminResultStatus: SmsDeliveryStatus = record.adminSmsStatus;
+
+  if (idempotencyKeys.has(adminLockKey)) {
+    adminDuplicate = true;
+    adminResultStatus = 'skipped_duplicate';
+    appendEvent(record, {
+      orderId: record.orderId,
+      orderNumber: record.orderNumber,
+      notificationType: 'order_placed',
+      type: 'admin_sms',
+      status: 'skipped_duplicate',
+      channel: 'exotel_sms',
+      recipientMasked: record.adminPhone,
+      messagePreview: 'Duplicate admin new-order SMS ignored by idempotency lock.',
+      testMode: cfg.testMode,
+    });
+  } else {
+    const adminSmsBody = buildAdminNewOrderSmsText({
+      orderNumber: record.orderNumber,
+      customerName: record.customerName,
+      grandTotal: record.grandTotal,
+      deliveryLocation,
+    });
+
+    if (!cfg.testMode) {
+      record.adminSmsStatus = 'failed';
+      record.adminSmsError = 'Live Exotel SMS dispatch is not enabled in this Safe Test Mode build.';
+      record.lastError = record.adminSmsError;
+      record.attempts.adminSms += 1;
+      adminResultStatus = 'failed';
+      appendEvent(record, {
+        orderId: record.orderId,
+        orderNumber: record.orderNumber,
+        notificationType: 'order_placed',
+        type: 'admin_sms',
+        status: 'failed',
+        channel: 'exotel_sms',
+        recipientMasked: record.adminPhone,
+        messagePreview: adminSmsBody,
+        errorMessage: record.adminSmsError,
+        testMode: false,
+      });
+    } else {
+      const adminTarget =
+        normalizeIndianPhone(cfg.adminPhone) || '+919000000000';
+      const providerId = `SIM_SMS_ADMIN_${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+      idempotencyKeys.add(adminLockKey);
+      smsSidToOrderTarget.set(providerId, {
+        orderId: record.orderId,
+        target: 'admin',
+        notificationType: 'order_placed',
+      });
+
+      void buildExotelSmsPayload(
+        cfg,
+        adminTarget,
+        adminSmsBody,
+        cfg.exotelDltTemplateAdminOrder
+      );
+
+      record.testMode = true;
+      record.adminSmsStatus = 'simulated_sent';
+      record.adminSmsProviderId = providerId;
+      record.adminSmsMessage = adminSmsBody;
+      record.adminSmsError = undefined;
+      record.adminSmsAt = new Date().toISOString();
+      record.attempts.adminSms += 1;
+      adminResultStatus = 'simulated_sent';
+      appendEvent(record, {
+        orderId: record.orderId,
+        orderNumber: record.orderNumber,
+        notificationType: 'order_placed',
+        type: 'admin_sms',
+        status: 'simulated_sent',
+        channel: 'exotel_sms',
+        recipientMasked: record.adminPhone,
+        messagePreview: adminSmsBody,
+        providerId,
+        testMode: true,
+      });
+    }
+  }
+
+  // 2) Customer order confirmation SMS (respects consent & idempotent per orderId + order_placed)
+  const customerRes = dispatchCustomerSms({
+    record,
+    cfg,
+    rawPhone: input.customerPhone,
+    notificationType: 'order_placed',
+    notificationConsent: Boolean(input.notificationConsent),
+  });
+
+  const ok = adminResultStatus !== 'failed' && customerRes.status !== 'failed';
+  return {
+    ok,
+    status: adminResultStatus,
+    customerStatus: customerRes.status,
+    duplicate: adminDuplicate,
+    customerDuplicate: customerRes.duplicate,
+    testMode: cfg.testMode,
+    record: structuredClone(record),
+  };
+}
+
+function dispatchCustomerSms(params: {
+  record: SmartNotificationRecord;
+  cfg: SmartNotificationProviderConfig;
+  rawPhone: string;
+  notificationType: OrderSmsNotificationType;
+  notificationConsent: boolean;
+}): {
+  status: SmsDeliveryStatus;
+  duplicate: boolean;
+  providerId?: string;
+} {
+  const { record, cfg, rawPhone, notificationType, notificationConsent } = params;
+  const normalizedPhone = normalizeIndianPhone(rawPhone);
+  record.notificationType = notificationType;
+  record.maskedCustomerPhone = maskPhoneNumber(rawPhone);
+
+  const lockKey = `customer_sms:${record.orderId}:${notificationType}`;
   if (idempotencyKeys.has(lockKey)) {
     appendEvent(record, {
       orderId: record.orderId,
       orderNumber: record.orderNumber,
-      type: 'admin_sms',
+      notificationType,
+      type: 'customer_sms',
       status: 'skipped_duplicate',
       channel: 'exotel_sms',
-      recipient: record.adminPhone,
-      messagePreview: 'Duplicate new-order event ignored by idempotency lock.',
+      recipientMasked: record.maskedCustomerPhone,
+      messagePreview: `Duplicate ${notificationType} customer SMS blocked by idempotency lock.`,
       testMode: cfg.testMode,
     });
     return {
-      ok: true,
       status: 'skipped_duplicate',
       duplicate: true,
-      testMode: cfg.testMode,
-      record: structuredClone(record),
+      providerId: record.customerSmsProviderId,
     };
   }
 
-  const smsBody = buildAdminNewOrderSmsText({
-    orderNumber: record.orderNumber,
-    customerName: record.customerName,
-    grandTotal: record.grandTotal,
-    deliveryLocation,
-  });
-
-  if (!cfg.testMode) {
-    // Live execution is intentionally blocked until operator configures real Exotel & DLT keys
-    record.adminSmsStatus = 'failed';
-    record.adminSmsError = 'Live Exotel SMS dispatch is not enabled in this Safe Test Mode build.';
-    record.lastError = record.adminSmsError;
-    record.attempts.adminSms += 1;
+  if (!notificationConsent) {
+    record.customerSmsStatus = 'skipped_no_consent';
+    record.customerSmsHistory[notificationType] = 'skipped_no_consent';
     appendEvent(record, {
       orderId: record.orderId,
       orderNumber: record.orderNumber,
-      type: 'admin_sms',
-      status: 'failed',
+      notificationType,
+      type: 'customer_sms',
+      status: 'skipped_no_consent',
       channel: 'exotel_sms',
-      recipient: record.adminPhone,
-      messagePreview: smsBody,
-      errorMessage: record.adminSmsError,
-      testMode: false,
+      recipientMasked: record.maskedCustomerPhone,
+      messagePreview: 'Customer has not opted in to transactional order SMS updates.',
+      testMode: cfg.testMode,
     });
-    return {
-      ok: false,
-      status: 'failed',
-      duplicate: false,
-      testMode: false,
-      record: structuredClone(record),
-    };
+    return { status: 'skipped_no_consent', duplicate: false };
   }
 
-  // Safe Test Mode: generate deterministic simulated Exotel SMS SID and lock idempotency
-  const providerId = `SIM_SMS_ADMIN_${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
-  idempotencyKeys.add(lockKey);
-  smsSidToOrderId.set(providerId, { orderId: record.orderId, target: 'admin' });
+  if (!normalizedPhone) {
+    const err = 'Invalid Indian mobile number format for customer SMS.';
+    record.customerSmsStatus = 'failed';
+    record.customerSmsError = err;
+    record.customerSmsHistory[notificationType] = 'failed';
+    record.lastError = err;
+    record.attempts.customerSms += 1;
+    record.attempts.byType[notificationType] = (record.attempts.byType[notificationType] || 0) + 1;
+    appendEvent(record, {
+      orderId: record.orderId,
+      orderNumber: record.orderNumber,
+      notificationType,
+      type: 'customer_sms',
+      status: 'failed',
+      channel: 'exotel_sms',
+      recipientMasked: record.maskedCustomerPhone,
+      messagePreview: 'Customer SMS skipped due to invalid phone number format.',
+      errorMessage: err,
+      testMode: cfg.testMode,
+    });
+    return { status: 'failed', duplicate: false };
+  }
 
-  // Build payload (verifies DLT template structure without making any network call)
+  const smsBody = buildCustomerOrderSmsText(notificationType, record.orderNumber);
+  if (!cfg.testMode) {
+    const err = 'Live Exotel SMS dispatch is not enabled in this Safe Test Mode build.';
+    record.customerSmsStatus = 'failed';
+    record.customerSmsError = err;
+    record.customerSmsHistory[notificationType] = 'failed';
+    record.lastError = err;
+    record.attempts.customerSms += 1;
+    record.attempts.byType[notificationType] = (record.attempts.byType[notificationType] || 0) + 1;
+    appendEvent(record, {
+      orderId: record.orderId,
+      orderNumber: record.orderNumber,
+      notificationType,
+      type: 'customer_sms',
+      status: 'failed',
+      channel: 'exotel_sms',
+      recipientMasked: record.maskedCustomerPhone,
+      messagePreview: smsBody,
+      errorMessage: err,
+      testMode: false,
+    });
+    return { status: 'failed', duplicate: false };
+  }
+
+  // Safe Test Mode: validate DLT payload structure without any network call
   void buildExotelSmsPayload(
     cfg,
-    record.adminPhone,
+    normalizedPhone,
     smsBody,
-    cfg.exotelDltTemplateAdminOrder
+    getDltTemplateForType(cfg, notificationType)
   );
 
+  const providerId = `SIM_SMS_CUST_${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+  idempotencyKeys.add(lockKey);
+  smsSidToOrderTarget.set(providerId, {
+    orderId: record.orderId,
+    target: 'customer',
+    notificationType,
+  });
+
   record.testMode = true;
-  record.adminSmsStatus = 'simulated_sent';
-  record.adminSmsProviderId = providerId;
-  record.adminSmsMessage = smsBody;
-  record.adminSmsError = undefined;
-  record.adminSmsAt = new Date().toISOString();
-  record.attempts.adminSms += 1;
+  record.customerSmsStatus = 'simulated_sent';
+  record.customerSmsProviderId = providerId;
+  record.customerSmsMessage = smsBody;
+  record.customerSmsError = undefined;
+  record.customerSmsAt = new Date().toISOString();
+  record.customerSmsHistory[notificationType] = 'simulated_sent';
+  record.attempts.customerSms += 1;
+  record.attempts.byType[notificationType] = (record.attempts.byType[notificationType] || 0) + 1;
+
   appendEvent(record, {
     orderId: record.orderId,
     orderNumber: record.orderNumber,
-    type: 'admin_sms',
+    notificationType,
+    type: 'customer_sms',
     status: 'simulated_sent',
     channel: 'exotel_sms',
-    recipient: record.adminPhone,
+    recipientMasked: record.maskedCustomerPhone,
     messagePreview: smsBody,
     providerId,
     testMode: true,
   });
 
   return {
-    ok: true,
     status: 'simulated_sent',
     duplicate: false,
-    testMode: true,
-    record: structuredClone(record),
+    providerId,
   };
 }
 
-export function triggerOrderPackedVoiceCall(input: {
+export function triggerOrderStatusCustomerSms(input: {
   orderId: string;
   orderNumber: string;
   userId?: string;
@@ -542,197 +701,98 @@ export function triggerOrderPackedVoiceCall(input: {
   notificationConsent: boolean;
 }): {
   ok: boolean;
-  status: VoiceCallStatus;
+  status: SmsDeliveryStatus;
+  notificationType: OrderSmsNotificationType | null;
   duplicate: boolean;
   testMode: boolean;
-  voiceCallSid?: string;
+  providerId?: string;
   record: SmartNotificationRecord;
 } {
   const cfg = getSmartNotificationConfig();
-  const normalizedPhone = normalizeIndianPhone(input.customerPhone);
+  const nextLower = String(input.nextStatus || '').trim().toLowerCase();
+  const prevLower = String(input.previousStatus || '').trim().toLowerCase();
+  const targetType = mapOrderStatusToSmsType(nextLower);
+
   const deliveryLocation = [input.city, input.pincode].filter(Boolean).join(' - ');
   const record = getOrCreateRecord({
     orderId: input.orderId,
     orderNumber: input.orderNumber,
     userId: input.userId,
     customerName: input.customerName.trim().slice(0, 100),
-    customerPhone: normalizedPhone || input.customerPhone.trim().slice(0, 20),
+    customerPhone: input.customerPhone.trim().slice(0, 20),
     deliveryLocation,
     grandTotal: input.grandTotal,
     notificationConsent: input.notificationConsent,
+    notificationType: targetType || 'order_placed',
   });
 
-  // Rule: trigger ONLY on transition INTO "packed"
-  if (input.nextStatus !== 'packed' || input.previousStatus === 'packed') {
-    const isAlreadyPacked = input.previousStatus === 'packed' && input.nextStatus === 'packed';
-    const skipStatus: VoiceCallStatus = isAlreadyPacked
-      ? 'skipped_duplicate'
-      : 'skipped_not_packed_transition';
+  // Only packed, out_for_delivery, and delivered trigger status-change SMS
+  if (!targetType || targetType === 'order_placed') {
     appendEvent(record, {
       orderId: record.orderId,
       orderNumber: record.orderNumber,
-      type: 'packed_voice',
-      status: skipStatus,
-      channel: 'exotel_voice',
-      recipient: record.customerPhone,
-      messagePreview: isAlreadyPacked
-        ? 'Order was already Packed; duplicate Tamil voice call blocked.'
-        : `Ignored non-packed transition (${input.previousStatus} -> ${input.nextStatus}).`,
+      notificationType: record.notificationType,
+      type: 'customer_sms',
+      status: 'skipped_unsupported_status',
+      channel: 'exotel_sms',
+      recipientMasked: record.maskedCustomerPhone,
+      messagePreview: `Ignored non-SMS status transition (${prevLower} -> ${nextLower}).`,
       testMode: cfg.testMode,
     });
     return {
       ok: true,
-      status: skipStatus,
-      duplicate: isAlreadyPacked,
+      status: 'skipped_unsupported_status',
+      notificationType: null,
+      duplicate: false,
       testMode: cfg.testMode,
       record: structuredClone(record),
     };
   }
 
-  const lockKey = `packed_voice:${input.orderId}`;
-  if (idempotencyKeys.has(lockKey)) {
+  if (prevLower === nextLower) {
     appendEvent(record, {
       orderId: record.orderId,
       orderNumber: record.orderNumber,
-      type: 'packed_voice',
+      notificationType: targetType,
+      type: 'customer_sms',
       status: 'skipped_duplicate',
-      channel: 'exotel_voice',
-      recipient: record.customerPhone,
-      messagePreview: 'Duplicate Packed voice call blocked by idempotency lock.',
+      channel: 'exotel_sms',
+      recipientMasked: record.maskedCustomerPhone,
+      messagePreview: `Order was already "${nextLower}"; duplicate SMS blocked.`,
       testMode: cfg.testMode,
     });
     return {
       ok: true,
       status: 'skipped_duplicate',
+      notificationType: targetType,
       duplicate: true,
       testMode: cfg.testMode,
-      voiceCallSid: record.voiceCallSid,
+      providerId: record.customerSmsProviderId,
       record: structuredClone(record),
     };
   }
 
-  if (!input.notificationConsent) {
-    record.voiceCallStatus = 'skipped_no_consent';
-    record.fallbackSmsStatus = 'skipped_no_consent';
-    appendEvent(record, {
-      orderId: record.orderId,
-      orderNumber: record.orderNumber,
-      type: 'packed_voice',
-      status: 'skipped_no_consent',
-      channel: 'exotel_voice',
-      recipient: record.customerPhone,
-      messagePreview: 'Customer did not opt in to order SMS/voice notifications at checkout.',
-      testMode: cfg.testMode,
-    });
-    return {
-      ok: true,
-      status: 'skipped_no_consent',
-      duplicate: false,
-      testMode: cfg.testMode,
-      record: structuredClone(record),
-    };
-  }
-
-  if (!normalizedPhone) {
-    const err = `Invalid Indian mobile number for voice call: "${input.customerPhone}".`;
-    record.voiceCallStatus = 'failed';
-    record.voiceCallError = err;
-    record.lastError = err;
-    record.attempts.voiceCall += 1;
-    appendEvent(record, {
-      orderId: record.orderId,
-      orderNumber: record.orderNumber,
-      type: 'packed_voice',
-      status: 'failed',
-      channel: 'exotel_voice',
-      recipient: input.customerPhone,
-      messagePreview: 'Call not initiated due to invalid phone format.',
-      errorMessage: err,
-      testMode: cfg.testMode,
-    });
-    return {
-      ok: false,
-      status: 'failed',
-      duplicate: false,
-      testMode: cfg.testMode,
-      record: structuredClone(record),
-    };
-  }
-
-  const tamilScript = buildTamilVoiceScript({
-    customerName: record.customerName,
-    orderNumber: record.orderNumber,
-  });
-
-  if (!cfg.testMode) {
-    const err = 'Live Exotel voice calling is disabled in this Safe Test Mode build.';
-    record.voiceCallStatus = 'failed';
-    record.voiceCallError = err;
-    record.lastError = err;
-    record.attempts.voiceCall += 1;
-    appendEvent(record, {
-      orderId: record.orderId,
-      orderNumber: record.orderNumber,
-      type: 'packed_voice',
-      status: 'failed',
-      channel: 'exotel_voice',
-      recipient: normalizedPhone,
-      messagePreview: tamilScript,
-      errorMessage: err,
-      testMode: false,
-    });
-    return {
-      ok: false,
-      status: 'failed',
-      duplicate: false,
-      testMode: false,
-      record: structuredClone(record),
-    };
-  }
-
-  // Build Google Cloud TTS + Exotel Connect payloads without executing any network call
-  void buildGoogleCloudTtsPayload(tamilScript);
-  void buildExotelVoiceCallPayload(cfg, normalizedPhone, record.orderNumber);
-
-  const callSid = `SIM_CALL_${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
-  idempotencyKeys.add(lockKey);
-  voiceCallSidToOrderId.set(callSid, record.orderId);
-
-  record.testMode = true;
-  record.voiceCallStatus = 'simulated_ringing';
-  record.voiceCallSid = callSid;
-  record.voiceScriptTa = tamilScript;
-  record.voiceTtsVoice = TAMIL_VOICE_NAME;
-  record.voiceCallError = undefined;
-  record.voiceCallAt = new Date().toISOString();
-  record.attempts.voiceCall += 1;
-
-  appendEvent(record, {
-    orderId: record.orderId,
-    orderNumber: record.orderNumber,
-    type: 'packed_voice',
-    status: 'simulated_ringing',
-    channel: 'google_tts',
-    recipient: normalizedPhone,
-    messagePreview: `[${TAMIL_VOICE_NAME}] ${tamilScript}`,
-    providerId: callSid,
-    testMode: true,
+  const res = dispatchCustomerSms({
+    record,
+    cfg,
+    rawPhone: input.customerPhone,
+    notificationType: targetType,
+    notificationConsent: input.notificationConsent,
   });
 
   return {
-    ok: true,
-    status: 'simulated_ringing',
-    duplicate: false,
-    testMode: true,
-    voiceCallSid: callSid,
+    ok: res.status !== 'failed',
+    status: res.status,
+    notificationType: targetType,
+    duplicate: res.duplicate,
+    testMode: cfg.testMode,
+    providerId: res.providerId,
     record: structuredClone(record),
   };
 }
 
-export function processExotelWebhookEvent(payload: {
-  eventType: 'voice_status' | 'sms_status';
+export function processExotelSmsWebhookEvent(payload: {
   orderId?: string;
-  callSid?: string;
   smsSid?: string;
   status: string;
   errorMessage?: string;
@@ -741,214 +801,88 @@ export function processExotelWebhookEvent(payload: {
   httpStatus: number;
   error?: string;
   duplicate?: boolean;
-  fallbackTriggered?: boolean;
   record?: SmartNotificationRecord;
 } {
   const cfg = getSmartNotificationConfig();
   const normalizedStatus = String(payload.status || '').trim().toLowerCase();
-
-  if (payload.eventType === 'sms_status') {
-    const mapped = payload.smsSid ? smsSidToOrderId.get(payload.smsSid) : undefined;
-    const orderId = payload.orderId || mapped?.orderId;
-    if (!orderId || !recordsByOrderId.has(orderId)) {
-      return { ok: false, httpStatus: 404, error: 'Order notification record not found for SMS webhook.' };
-    }
-    const record = recordsByOrderId.get(orderId)!;
-    const target = mapped?.target || 'admin';
-    const webhookKey = `sms_webhook:${payload.smsSid || orderId}:${normalizedStatus}`;
-    if (idempotencyKeys.has(webhookKey)) {
-      return { ok: true, httpStatus: 200, duplicate: true, record: structuredClone(record) };
-    }
-    idempotencyKeys.add(webhookKey);
-
-    if (normalizedStatus === 'delivered' || normalizedStatus === 'sent') {
-      if (target === 'admin') record.adminSmsStatus = cfg.testMode ? 'simulated_sent' : 'sent';
-      else record.fallbackSmsStatus = cfg.testMode ? 'simulated_sent' : 'sent';
-    } else if (normalizedStatus === 'failed') {
-      const err = (payload.errorMessage || 'Carrier reported SMS delivery failure.').slice(0, 300);
-      if (target === 'admin') {
-        record.adminSmsStatus = 'failed';
-        record.adminSmsError = err;
-      } else {
-        record.fallbackSmsStatus = 'failed';
-        record.fallbackSmsError = err;
-      }
-      record.lastError = err;
-    }
-
-    appendEvent(record, {
-      orderId: record.orderId,
-      orderNumber: record.orderNumber,
-      type: 'sms_webhook',
-      status: normalizedStatus,
-      channel: 'webhook',
-      recipient: target === 'admin' ? record.adminPhone : record.customerPhone,
-      messagePreview: `SMS delivery status webhook (${target}): ${normalizedStatus}`,
-      providerId: payload.smsSid,
-      errorMessage: payload.errorMessage,
-      testMode: cfg.testMode,
-    });
-    return { ok: true, httpStatus: 200, record: structuredClone(record) };
+  const validStatuses = ['delivered', 'sent', 'failed'];
+  if (!validStatuses.includes(normalizedStatus)) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: `Unsupported SMS delivery status: ${normalizedStatus || 'empty'}.`,
+    };
   }
 
-  // Voice status callback webhook
-  const mappedOrderId = payload.callSid ? voiceCallSidToOrderId.get(payload.callSid) : undefined;
-  const orderId = payload.orderId || mappedOrderId;
+  const mapped = payload.smsSid ? smsSidToOrderTarget.get(payload.smsSid) : undefined;
+  const orderId = payload.orderId || mapped?.orderId;
   if (!orderId || !recordsByOrderId.has(orderId)) {
-    return { ok: false, httpStatus: 404, error: 'Order notification record not found for voice webhook.' };
+    return {
+      ok: false,
+      httpStatus: 404,
+      error: 'Order SMS notification record not found for webhook.',
+    };
   }
   const record = recordsByOrderId.get(orderId)!;
+  const target = mapped?.target || 'customer';
+  const notificationType = mapped?.notificationType || record.notificationType;
 
-  const validOutcomes = ['answered', 'completed', 'no-answer', 'busy', 'rejected', 'failed'];
-  if (!validOutcomes.includes(normalizedStatus)) {
-    return { ok: false, httpStatus: 400, error: `Unsupported call status: ${normalizedStatus}` };
-  }
-
-  const webhookKey = `voice_webhook:${payload.callSid || orderId}:${normalizedStatus}`;
+  const webhookKey = `sms_webhook:${payload.smsSid || orderId}:${normalizedStatus}`;
   if (idempotencyKeys.has(webhookKey)) {
     appendEvent(record, {
       orderId: record.orderId,
       orderNumber: record.orderNumber,
-      type: 'voice_webhook',
+      notificationType,
+      type: 'sms_webhook',
       status: 'skipped_duplicate',
       channel: 'webhook',
-      recipient: record.customerPhone,
-      messagePreview: `Duplicate voice webhook (${normalizedStatus}) ignored.`,
-      providerId: payload.callSid || record.voiceCallSid,
+      recipientMasked: target === 'admin' ? record.adminPhone : record.maskedCustomerPhone,
+      messagePreview: `Duplicate SMS webhook (${normalizedStatus}) ignored.`,
+      providerId: payload.smsSid,
       testMode: cfg.testMode,
     });
-    return {
-      ok: true,
-      httpStatus: 200,
-      duplicate: true,
-      fallbackTriggered: false,
-      record: structuredClone(record),
-    };
+    return { ok: true, httpStatus: 200, duplicate: true, record: structuredClone(record) };
   }
   idempotencyKeys.add(webhookKey);
 
-  // If customer answered successfully -> NEVER send fallback SMS
-  if (normalizedStatus === 'answered' || normalizedStatus === 'completed') {
-    record.voiceCallStatus = 'answered';
-    record.voiceAnsweredAt = new Date().toISOString();
-    record.voiceCallError = undefined;
-    if (record.fallbackSmsStatus === 'pending') {
-      record.fallbackSmsStatus = 'skipped_not_needed';
+  if (normalizedStatus === 'delivered' || normalizedStatus === 'sent') {
+    const nextStatus: SmsDeliveryStatus = cfg.testMode ? 'simulated_sent' : 'sent';
+    if (target === 'admin') {
+      record.adminSmsStatus = nextStatus;
+      record.adminSmsError = undefined;
+    } else {
+      record.customerSmsStatus = nextStatus;
+      record.customerSmsError = undefined;
+      record.customerSmsHistory[notificationType] = nextStatus;
     }
-    appendEvent(record, {
-      orderId: record.orderId,
-      orderNumber: record.orderNumber,
-      type: 'voice_webhook',
-      status: 'answered',
-      channel: 'webhook',
-      recipient: record.customerPhone,
-      messagePreview: 'Customer answered Tamil AI voice call. Fallback SMS skipped.',
-      providerId: payload.callSid || record.voiceCallSid,
-      testMode: cfg.testMode,
-    });
-    return {
-      ok: true,
-      httpStatus: 200,
-      fallbackTriggered: false,
-      record: structuredClone(record),
-    };
-  }
-
-  // Call was no-answer, busy, rejected, or failed -> trigger Tamil fallback SMS (once)
-  const callFailureStatus = normalizedStatus as 'no-answer' | 'busy' | 'rejected' | 'failed';
-  record.voiceCallStatus = callFailureStatus;
-  if (payload.errorMessage) {
-    record.voiceCallError = payload.errorMessage.slice(0, 300);
-    record.lastError = record.voiceCallError;
   } else {
-    record.voiceCallError = `Call ended with status: ${callFailureStatus}`;
+    const err = (payload.errorMessage || 'Carrier reported SMS delivery failure.').slice(0, 300);
+    if (target === 'admin') {
+      record.adminSmsStatus = 'failed';
+      record.adminSmsError = err;
+    } else {
+      record.customerSmsStatus = 'failed';
+      record.customerSmsError = err;
+      record.customerSmsHistory[notificationType] = 'failed';
+    }
+    record.lastError = err;
   }
 
   appendEvent(record, {
     orderId: record.orderId,
     orderNumber: record.orderNumber,
-    type: 'voice_webhook',
-    status: callFailureStatus,
+    notificationType,
+    type: 'sms_webhook',
+    status: normalizedStatus,
     channel: 'webhook',
-    recipient: record.customerPhone,
-    messagePreview: `Customer voice call ended as "${callFailureStatus}".`,
-    providerId: payload.callSid || record.voiceCallSid,
-    errorMessage: record.voiceCallError,
+    recipientMasked: target === 'admin' ? record.adminPhone : record.maskedCustomerPhone,
+    messagePreview: `SMS delivery status webhook (${target}): ${normalizedStatus}`,
+    providerId: payload.smsSid,
+    errorMessage: payload.errorMessage,
     testMode: cfg.testMode,
   });
 
-  if (!record.notificationConsent) {
-    record.fallbackSmsStatus = 'skipped_no_consent';
-    return {
-      ok: true,
-      httpStatus: 200,
-      fallbackTriggered: false,
-      record: structuredClone(record),
-    };
-  }
-
-  const fallbackLock = `fallback_sms:${record.orderId}`;
-  if (idempotencyKeys.has(fallbackLock)) {
-    appendEvent(record, {
-      orderId: record.orderId,
-      orderNumber: record.orderNumber,
-      type: 'fallback_sms',
-      status: 'skipped_duplicate',
-      channel: 'exotel_sms',
-      recipient: record.customerPhone,
-      messagePreview: 'Duplicate fallback SMS prevented by idempotency lock.',
-      testMode: cfg.testMode,
-    });
-    return {
-      ok: true,
-      httpStatus: 200,
-      duplicate: true,
-      fallbackTriggered: false,
-      record: structuredClone(record),
-    };
-  }
-
-  const fallbackBody = buildTamilFallbackSmsText(record.orderNumber);
-  const fallbackSid = `SIM_SMS_FALLBACK_${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
-  idempotencyKeys.add(fallbackLock);
-  smsSidToOrderId.set(fallbackSid, { orderId: record.orderId, target: 'fallback' });
-
-  void buildExotelSmsPayload(
-    cfg,
-    record.customerPhone,
-    fallbackBody,
-    cfg.exotelDltTemplateCustomerPackedTa
-  );
-
-  record.fallbackSmsStatus = cfg.testMode ? 'simulated_sent' : 'failed';
-  record.fallbackSmsProviderId = cfg.testMode ? fallbackSid : undefined;
-  record.fallbackSmsMessage = fallbackBody;
-  record.fallbackSmsAt = new Date().toISOString();
-  record.attempts.fallbackSms += 1;
-  if (!cfg.testMode) {
-    record.fallbackSmsError = 'Live Exotel SMS dispatch is not enabled in this Safe Test Mode build.';
-    record.lastError = record.fallbackSmsError;
-  }
-
-  appendEvent(record, {
-    orderId: record.orderId,
-    orderNumber: record.orderNumber,
-    type: 'fallback_sms',
-    status: record.fallbackSmsStatus,
-    channel: 'exotel_sms',
-    recipient: record.customerPhone,
-    messagePreview: fallbackBody,
-    providerId: cfg.testMode ? fallbackSid : undefined,
-    errorMessage: record.fallbackSmsError,
-    testMode: cfg.testMode,
-  });
-
-  return {
-    ok: true,
-    httpStatus: 200,
-    fallbackTriggered: cfg.testMode,
-    record: structuredClone(record),
-  };
+  return { ok: true, httpStatus: 200, record: structuredClone(record) };
 }
 
 export function listSmartNotificationRecords(): SmartNotificationRecord[] {
@@ -963,19 +897,22 @@ export function getSmartNotificationStatusSummary(isAdmin: boolean) {
   return {
     testMode: cfg.testMode,
     provider: 'exotel',
-    ttsProvider: 'google_cloud_tts',
-    tamilVoice: TAMIL_VOICE_NAME,
+    channel: 'sms_only',
     exotelConfigured: cfg.exotelConfigured,
-    googleTtsConfigured: cfg.googleTtsConfigured,
     adminPhoneConfigured: cfg.adminPhoneConfigured,
     webhookSecretConfigured: Boolean(cfg.exotelWebhookSecret),
     adminPhoneHint: isAdmin
-      ? cfg.adminPhone || 'Unconfigured (Test Mode uses +919000000000 placeholder)'
+      ? cfg.adminPhone
+        ? maskPhoneNumber(cfg.adminPhone)
+        : 'Unconfigured (Test Mode uses masked placeholder)'
       : maskPhoneNumber(cfg.adminPhone),
     dltConfigured: Boolean(
       cfg.exotelDltEntityId &&
         cfg.exotelDltTemplateAdminOrder &&
-        cfg.exotelDltTemplateCustomerPackedTa
+        cfg.exotelDltTemplateCustomerOrderPlaced &&
+        cfg.exotelDltTemplateCustomerPacked &&
+        cfg.exotelDltTemplateCustomerOutForDelivery &&
+        cfg.exotelDltTemplateCustomerDelivered
     ),
     recordCount: recordsByOrderId.size,
   };

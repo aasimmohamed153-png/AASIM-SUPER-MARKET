@@ -367,12 +367,13 @@ export function AdminDashboardPage() {
       );
       showToast(`Order ${order.orderNumber} updated to ${nextStatus}`);
 
-      // Trigger Safe Test Mode Tamil AI Voice Call ONLY on transition into "packed"
-      if (user && previousStatus !== 'packed' && nextStatus === 'packed') {
+      // Trigger Safe Test Mode Customer SMS update on transition into packed, out_for_delivery, or delivered
+      const smsStatuses: OrderStatus[] = ['packed', 'out_for_delivery', 'delivered'];
+      if (user && previousStatus !== nextStatus && smsStatuses.includes(nextStatus)) {
         void (async () => {
           try {
             const idToken = await user.getIdToken();
-            const voiceRes = await fetch('/api/smart-notifications/order-packed', {
+            const smsRes = await fetch('/api/smart-notifications/order-status', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -392,40 +393,45 @@ export function AdminDashboardPage() {
                 notificationConsent: Boolean(order.notificationConsent),
               }),
             });
-            const voiceData = (await voiceRes.json()) as {
+            const smsData = (await smsRes.json()) as {
               status?: string;
+              notificationType?: string;
               duplicate?: boolean;
               testMode?: boolean;
               record?: Record<string, unknown>;
             };
-            const rec = voiceData.record;
+            const rec = smsData.record;
             if (rec) {
+              const maskedPhone = String(rec.maskedCustomerPhone || '***').slice(0, 28);
               await setDoc(doc(db, 'smartNotificationLogs', order.id), {
                 orderId: order.id,
                 orderNumber: order.orderNumber,
                 userId: order.userId,
                 customerName: order.customerName.slice(0, 100),
-                customerPhone: String(rec.customerPhone || order.customerPhone).slice(0, 28),
-                adminPhone: String(rec.adminPhone || '+919000000000 (TEST)').slice(0, 40),
+                customerPhone: maskedPhone,
+                maskedCustomerPhone: maskedPhone,
+                adminPhone: String(rec.adminPhone || '+9190*****000 (TEST)').slice(0, 40),
                 deliveryLocation: String(rec.deliveryLocation || `${order.city} - ${order.pincode}`).slice(0, 120),
                 grandTotal: order.grandTotal,
                 notificationConsent: Boolean(order.notificationConsent),
+                notificationType: String(rec.notificationType || smsData.notificationType || 'order_packed'),
                 adminSmsStatus: String(rec.adminSmsStatus || 'pending'),
                 ...(rec.adminSmsProviderId ? { adminSmsProviderId: String(rec.adminSmsProviderId).slice(0, 120) } : {}),
-                voiceCallStatus: String(rec.voiceCallStatus || 'pending'),
-                ...(rec.voiceCallSid ? { voiceCallSid: String(rec.voiceCallSid).slice(0, 120) } : {}),
-                ...(rec.voiceCallError ? { voiceCallError: String(rec.voiceCallError).slice(0, 400) } : {}),
-                fallbackSmsStatus: String(rec.fallbackSmsStatus || 'pending'),
+                ...(rec.adminSmsError ? { adminSmsError: String(rec.adminSmsError).slice(0, 400) } : {}),
+                customerSmsStatus: String(rec.customerSmsStatus || smsData.status || 'pending'),
+                ...(rec.customerSmsProviderId ? { customerSmsProviderId: String(rec.customerSmsProviderId).slice(0, 120) } : {}),
+                ...(rec.customerSmsError ? { customerSmsError: String(rec.customerSmsError).slice(0, 400) } : {}),
                 ...(rec.lastError ? { lastError: String(rec.lastError).slice(0, 400) } : {}),
-                testMode: Boolean(voiceData.testMode ?? true),
+                testMode: Boolean(smsData.testMode ?? true),
                 updatedAt: serverTimestamp(),
               });
             }
-            if (!voiceData.duplicate) {
+            if (!smsData.duplicate) {
+              const statusLabel = nextStatus.replace(/_/g, ' ');
               showToast(
-                voiceData.status === 'skipped_no_consent'
-                  ? `Order ${order.orderNumber} packed (voice call skipped: no customer consent)`
-                  : `Order ${order.orderNumber} packed · Safe Test Mode Tamil call: ${voiceData.status}`
+                smsData.status === 'skipped_no_consent'
+                  ? `Order ${order.orderNumber} marked ${statusLabel} (SMS skipped: no customer consent)`
+                  : `Order ${order.orderNumber} marked ${statusLabel} · Test Mode SMS: ${smsData.status}`
               );
             }
           } catch {
