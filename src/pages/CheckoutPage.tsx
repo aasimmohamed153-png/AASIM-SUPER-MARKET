@@ -41,6 +41,8 @@ export function CheckoutPage() {
     clearCart,
     settings,
     signInWithGoogle,
+    authBusy,
+    authError,
     showToast,
   } = useStore();
   const t = useT(language);
@@ -383,22 +385,30 @@ export function CheckoutPage() {
       </p>
 
       {!user && (
-        <div className="mb-8 bg-[#F2EEE4] border border-[#D8D1C2] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <p className="font-display text-base font-semibold text-[#063729]">
-              Sign in to place and track your order
-            </p>
-            <p className="text-xs text-[#4B524F]">
-              Your orders and GST invoices are saved securely to your account.
-            </p>
+        <div className="mb-8 bg-[#F2EEE4] border border-[#D8D1C2] rounded-xl p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <p className="font-display text-base font-semibold text-[#063729]">
+                Sign in to place and track your order
+              </p>
+              <p className="text-xs text-[#4B524F]">
+                Your orders and GST invoices are saved securely to your account.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={signInWithGoogle}
+              className="px-5 py-2.5 bg-[#063729] text-white text-sm font-medium rounded-lg hover:bg-[#0B4F3B] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+            >
+              {authBusy ? 'Opening Google...' : 'Continue with Google'}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={signInWithGoogle}
-            className="px-5 py-2.5 bg-[#063729] text-white text-sm font-medium rounded-lg hover:bg-[#0B4F3B] whitespace-nowrap cursor-pointer"
-          >
-            Continue with Google
-          </button>
+          {authError && (
+            <p role="alert" className="text-xs text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 leading-relaxed">
+              {authError}
+            </p>
+          )}
         </div>
       )}
 

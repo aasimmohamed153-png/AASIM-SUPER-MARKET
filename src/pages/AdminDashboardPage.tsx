@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   Database,
   Download,
+  Loader2,
   Mail,
   Package,
   Pencil,
@@ -50,7 +51,7 @@ import {
 } from '../components/ProductImageManager';
 import { ResilientImage } from '../components/ResilientImage';
 import { useStore } from '../context/StoreContext';
-import { ADMIN_EMAIL, OperationType, db, handleFirestoreError } from '../lib/firebase';
+import { ADMIN_EMAIL, OperationType, db, handleFirestoreError, isEmbeddedIframe } from '../lib/firebase';
 import { downloadCSV, formatDateShort, formatINR, sanitizeId } from '../lib/format';
 import { deleteStorageImageSafe, validateImageUrl } from '../lib/productImages';
 import { Order, OrderStatus, Product } from '../types/store';
@@ -84,8 +85,13 @@ export function AdminDashboardPage() {
   const {
     user,
     authReady,
+    authBusy,
+    authError,
+    clearAuthError,
     isAdmin,
     signInWithGoogle,
+    signInWithGoogleRedirect,
+    signOut,
     products,
     categories,
     settings,
@@ -690,6 +696,7 @@ export function AdminDashboardPage() {
   }
 
   if (!user || !isAdmin) {
+    const inIframe = isEmbeddedIframe();
     return (
       <div className="min-h-screen bg-[#FAF8F3] flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-white border border-[#E4DFD2] rounded-2xl p-8 text-center space-y-5">
@@ -699,18 +706,57 @@ export function AdminDashboardPage() {
             Restricted to verified store administrator accounts ({ADMIN_EMAIL}).
           </p>
           {user && !isAdmin && (
-            <p className="text-xs text-[#B91C1C] bg-[#FEF2F2] p-3 rounded-lg">
+            <p className="text-xs text-[#B91C1C] bg-[#FEF2F2] border border-[#FECACA] p-3 rounded-lg">
               Signed in as {user.email}. This account does not have admin privileges.
             </p>
+          )}
+          {authError && (
+            <div
+              role="alert"
+              className="text-left text-xs text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="flex-1 leading-relaxed">{authError}</div>
+              <button
+                type="button"
+                onClick={clearAuthError}
+                aria-label="Dismiss error"
+                className="text-[#991B1B]/70 hover:text-[#991B1B] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           )}
           <div className="flex flex-col gap-2">
             <button
               type="button"
+              disabled={authBusy}
               onClick={signInWithGoogle}
-              className="w-full py-2.5 bg-[#063729] text-white text-sm font-medium rounded-lg hover:bg-[#0B4F3B] cursor-pointer"
+              className="w-full py-2.5 bg-[#063729] text-white text-sm font-medium rounded-lg hover:bg-[#0B4F3B] disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
             >
-              Sign In as Administrator
+              {authBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+              {authBusy ? 'Opening Google Sign-In...' : 'Sign In as Administrator'}
             </button>
+            {!inIframe && (
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={signInWithGoogleRedirect}
+                className="w-full py-2 border border-[#D8D1C2] text-[#063729] text-xs font-medium rounded-lg hover:bg-[#F2EEE4] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+              >
+                Popup blocked? Sign in with redirect
+              </button>
+            )}
+            {user && !isAdmin && (
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={signOut}
+                className="w-full py-2 text-xs font-medium text-[#4B524F] hover:text-[#063729] cursor-pointer"
+              >
+                Sign out of {user.email}
+              </button>
+            )}
             <Link to="/" className="text-xs text-[#4B524F] hover:text-[#063729] py-2">
               Return to Storefront
             </Link>

@@ -1,7 +1,9 @@
 import {
   User,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut as firebaseSignOut,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -21,7 +23,7 @@ import {
   writeBatch,
   deleteDoc,
 } from 'firebase/firestore';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_SETTINGS,
   INITIAL_BRANDS,
@@ -34,8 +36,11 @@ import {
   OperationType,
   auth,
   db,
+  extractAuthErrorCode,
+  formatAuthError,
   googleProvider,
   handleFirestoreError,
+  isEmbeddedIframe,
   testConnection,
 } from '../lib/firebase';
 import { calculateCartTotals } from '../lib/format';
@@ -57,8 +62,12 @@ interface StoreContextValue {
   // Auth
   user: User | null;
   authReady: boolean;
+  authBusy: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
   isAdmin: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInWithGoogleRedirect: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (name: string, email: string, password: string) => Promise<void>;
   sendReset: (email: string) => Promise<void>;
@@ -119,7 +128,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [isAdminDoc, setIsAdminDoc] = useState(false);
+  const authInFlightRef = useRef(false);
+  const languageRef = useRef(language);
+  languageRef.current = language;
+
+  const clearAuthError = useCallback(() => setAuthError(null), []);
 
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
   const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
@@ -208,6 +224,54 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Startup connection validation
   useEffect(() => {
     testConnection();
+  }, []);
+
+  const syncUserProfile = useCallback(
+    async (u: User) => {
+      try {
+        await setDoc(
+          doc(db, 'users', u.uid),
+          {
+            userId: u.uid,
+            displayName: (u.displayName || u.email?.split('@')[0] || 'Customer').slice(0, 100),
+            email: u.email || '',
+            language,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      } catch {
+        // ignore if profile exists with stricter keys
+      }
+    },
+    [language]
+  );
+
+  // Handle Google redirect sign-in result once on app startup
+  useEffect(() => {
+    let active = true;
+    getRedirectResult(auth)
+      .then(async (res) => {
+        if (!active || !res?.user) return;
+        setAuthError(null);
+        await syncUserProfile(res.user);
+        showToast(
+          languageRef.current === 'ta'
+            ? 'வெற்றிகரமாக உள்நுழைந்தீர்கள்'
+            : `Welcome back, ${res.user.displayName || 'Customer'}`
+        );
+      })
+      .catch((error) => {
+        if (!active) return;
+        const formatted = formatAuthError(error);
+        console.error('[Auth] Google redirect result failed:', formatted.code, error);
+        setAuthError(formatted.message);
+        showToast(formatted.message);
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Auth listener
@@ -434,26 +498,74 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isAdmin, refreshCatalog]);
 
-  const signInWithGoogle = useCallback(async () => {
-    const res = await signInWithPopup(auth, googleProvider);
-    const u = res.user;
-    try {
-      await setDoc(
-        doc(db, 'users', u.uid),
-        {
-          userId: u.uid,
-          displayName: (u.displayName || u.email?.split('@')[0] || 'Customer').slice(0, 100),
-          email: u.email || '',
-          language,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
-    } catch {
-      // ignore if profile exists with stricter keys
+  const signInWithGoogleRedirect = useCallback(async () => {
+    setAuthError(null);
+    if (isEmbeddedIframe()) {
+      const msg =
+        'Redirect sign-in is not available inside an embedded preview frame. Open the site in a new tab and allow popups.';
+      setAuthError(msg);
+      showToast(msg);
+      return;
     }
-    showToast(language === 'ta' ? 'வெற்றிகரமாக உள்நுழைந்தீர்கள்' : `Welcome back, ${u.displayName || 'Customer'}`);
-  }, [language, showToast]);
+    setAuthBusy(true);
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (error) {
+      const formatted = formatAuthError(error);
+      console.error('[Auth] Google redirect sign-in failed:', formatted.code, error);
+      setAuthError(formatted.message);
+      showToast(formatted.message);
+      setAuthBusy(false);
+    }
+  }, [showToast]);
+
+  const signInWithGoogle = useCallback(async () => {
+    if (authInFlightRef.current) return;
+    authInFlightRef.current = true;
+    setAuthError(null);
+    setAuthBusy(true);
+
+    try {
+      // Invoke signInWithPopup immediately before any await to preserve browser user activation.
+      const res = await signInWithPopup(auth, googleProvider);
+      await syncUserProfile(res.user);
+      showToast(
+        language === 'ta'
+          ? 'வெற்றிகரமாக உள்நுழைந்தீர்கள்'
+          : `Welcome back, ${res.user.displayName || 'Customer'}`
+      );
+    } catch (error) {
+      const code = extractAuthErrorCode(error);
+      console.error('[Auth] Google popup sign-in failed:', code, error);
+
+      // Automatically fall back to redirect when popups are blocked or unsupported
+      // on a top-level window (such as the production Vercel domain).
+      const shouldAutoRedirect =
+        (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') &&
+        !isEmbeddedIframe();
+
+      if (shouldAutoRedirect) {
+        try {
+          showToast('Popup blocked — redirecting to Google Sign-In...');
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectError) {
+          const formatted = formatAuthError(redirectError);
+          console.error('[Auth] Google redirect fallback failed:', formatted.code, redirectError);
+          setAuthError(formatted.message);
+          showToast(formatted.message);
+          return;
+        }
+      }
+
+      const formatted = formatAuthError(error);
+      setAuthError(formatted.message);
+      showToast(formatted.message);
+    } finally {
+      authInFlightRef.current = false;
+      setAuthBusy(false);
+    }
+  }, [language, showToast, syncUserProfile]);
 
   const signInWithEmail = useCallback(
     async (email: string, password: string) => {
@@ -489,6 +601,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    setAuthError(null);
     await firebaseSignOut(auth);
     showToast(language === 'ta' ? 'வெளியேறினீர்கள்' : 'Signed out');
   }, [language, showToast]);
@@ -656,8 +769,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setLanguage,
     user,
     authReady,
+    authBusy,
+    authError,
+    clearAuthError,
     isAdmin,
     signInWithGoogle,
+    signInWithGoogleRedirect,
     signInWithEmail,
     registerWithEmail,
     sendReset,

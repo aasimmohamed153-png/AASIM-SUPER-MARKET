@@ -19,7 +19,7 @@ import { ORDER_STATUS_META, formatDateShort, formatINR } from '../lib/format';
 import { Order, OrderItem, OrderStatus } from '../types/store';
 
 export function OrdersPage() {
-  const { user, authReady, language, products, signInWithGoogle, showToast } = useStore();
+  const { user, authReady, authBusy, authError, language, products, signInWithGoogle, showToast } = useStore();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedItems, setExpandedItems] = useState<Record<string, OrderItem[]>>({});
@@ -127,11 +127,17 @@ export function OrdersPage() {
         </p>
         <button
           type="button"
+          disabled={authBusy}
           onClick={signInWithGoogle}
-          className="px-6 py-2.5 bg-[#063729] text-white text-sm font-medium rounded-lg hover:bg-[#0B4F3B] cursor-pointer"
+          className="px-6 py-2.5 bg-[#063729] text-white text-sm font-medium rounded-lg hover:bg-[#0B4F3B] disabled:opacity-60 cursor-pointer"
         >
-          Continue with Google
+          {authBusy ? 'Opening Google...' : 'Continue with Google'}
         </button>
+        {authError && (
+          <p role="alert" className="mt-4 text-left text-xs text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 leading-relaxed">
+            {authError}
+          </p>
+        )}
       </div>
     );
   }

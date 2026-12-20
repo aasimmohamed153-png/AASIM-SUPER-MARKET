@@ -20,6 +20,8 @@ export function AccountPage() {
   const {
     user,
     authReady,
+    authBusy,
+    authError: googleAuthError,
     isAdmin,
     language,
     signInWithGoogle,
@@ -169,11 +171,17 @@ export function AccountPage() {
 
           <button
             type="button"
+            disabled={authBusy}
             onClick={signInWithGoogle}
-            className="w-full py-3 bg-[#063729] text-white text-sm font-medium rounded-lg hover:bg-[#0B4F3B] transition-colors cursor-pointer"
+            className="w-full py-3 bg-[#063729] text-white text-sm font-medium rounded-lg hover:bg-[#0B4F3B] disabled:opacity-60 transition-colors cursor-pointer"
           >
-            Continue with Google
+            {authBusy ? 'Opening Google Sign-In...' : 'Continue with Google'}
           </button>
+          {googleAuthError && (
+            <p role="alert" className="text-xs text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg p-3 leading-relaxed">
+              {googleAuthError}
+            </p>
+          )}
 
           <div className="flex items-center gap-3 text-[11px] text-[#7E8581]">
             <div className="flex-1 h-px bg-[#E4DFD2]" />
