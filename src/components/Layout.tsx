@@ -4,6 +4,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
 import { BrandMark } from './BrandMark';
+import { OfflineIndicator } from './OfflineIndicator';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const {
@@ -32,6 +34,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {toast}
           </div>
         )}
+        <OfflineIndicator />
       </div>
     );
   }
@@ -72,6 +75,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <Link to="/orders" className="hidden sm:inline text-[#EFE9DC] hover:text-[#C6A25E] whitespace-nowrap">
                 {t.navOrders}
               </Link>
+              <PWAInstallButton variant="header" />
               <Link to="/account" className="hidden sm:inline text-[#EFE9DC] hover:text-[#C6A25E] whitespace-nowrap">
                 {user ? user.displayName?.split(' ')[0] || t.navAccount : t.navAccount}
               </Link>
@@ -160,6 +164,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             >
               {t.askConcierge}
             </button>
+            <PWAInstallButton variant="menu" onAction={() => setMobileMenuOpen(false)} />
           </nav>
         )}
       </header>
@@ -223,7 +228,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 {settings.storeAddress}
               </p>
             )}
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => setLanguage('en')}
@@ -242,6 +247,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               >
                 தமிழ்
               </button>
+              <PWAInstallButton variant="footer" />
             </div>
           </div>
         </div>
@@ -258,6 +264,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
           {toast}
         </div>
       )}
+      <PWAInstallButton variant="banner" />
+      <OfflineIndicator />
     </div>
   );
 }
