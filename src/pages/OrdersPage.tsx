@@ -12,13 +12,14 @@ import {
 import { Package, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ResilientImage } from '../components/ResilientImage';
 import { useStore } from '../context/StoreContext';
 import { OperationType, db, handleFirestoreError } from '../lib/firebase';
 import { ORDER_STATUS_META, formatDateShort, formatINR } from '../lib/format';
 import { Order, OrderItem, OrderStatus } from '../types/store';
 
 export function OrdersPage() {
-  const { user, authReady, language, signInWithGoogle, showToast } = useStore();
+  const { user, authReady, language, products, signInWithGoogle, showToast } = useStore();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedItems, setExpandedItems] = useState<Record<string, OrderItem[]>>({});
@@ -234,15 +235,28 @@ export function OrdersPage() {
                 )}
 
                 {items && (
-                  <div className="pt-3 border-t border-[#F0ECE2] space-y-2 text-xs">
-                    {items.map((it, idx) => (
-                      <div key={it.id || idx} className="flex justify-between gap-4">
-                        <span className="text-[#353C39]">
-                          {it.quantity} × {it.name} {it.variant ? `(${it.variant})` : ''}
-                        </span>
-                        <span className="tabular-nums font-medium">{formatINR(it.lineTotal)}</span>
-                      </div>
-                    ))}
+                  <div className="pt-3 border-t border-[#F0ECE2] space-y-2.5 text-xs">
+                    {items.map((it, idx) => {
+                      const imgSrc =
+                        it.imageUrl ||
+                        products.find((p) => p.id === it.productId)?.imageUrl ||
+                        '';
+                      return (
+                        <div key={it.id || idx} className="flex items-center justify-between gap-4">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-md overflow-hidden bg-[#F2EEE4] border border-[#EAE5D9] shrink-0">
+                              <ResilientImage src={imgSrc} alt={it.name} />
+                            </div>
+                            <span className="text-[#353C39] truncate">
+                              {it.quantity} × {it.name} {it.variant ? `(${it.variant})` : ''}
+                            </span>
+                          </div>
+                          <span className="tabular-nums font-medium shrink-0">
+                            {formatINR(it.lineTotal)}
+                          </span>
+                        </div>
+                      );
+                    })}
                     <div className="pt-2 border-t border-[#F0ECE2] flex justify-between text-[#4B524F]">
                       <span>GST {formatINR(order.gstTotal)} · Delivery {order.deliveryFee === 0 ? 'Free' : formatINR(order.deliveryFee)}</span>
                       <span className="font-semibold text-[#063729] tabular-nums">

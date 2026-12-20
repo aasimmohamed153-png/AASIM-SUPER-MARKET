@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
+import { ResilientImage } from '../components/ResilientImage';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
 import { ADMIN_EMAIL, OperationType, db, handleFirestoreError } from '../lib/firebase';
@@ -204,6 +205,7 @@ export function CheckoutPage() {
           productId: item.productId,
           name: item.name.slice(0, 140),
           variant: item.variant.slice(0, 60),
+          ...(item.imageUrl ? { imageUrl: item.imageUrl.slice(0, 1000) } : {}),
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           gstRate: item.gstRate,
@@ -544,13 +546,18 @@ export function CheckoutPage() {
             <h2 className="font-display text-lg font-semibold text-[#063729]">
               Order Summary ({totals.itemCount} items)
             </h2>
-            <ul className="space-y-2.5 max-h-60 overflow-y-auto pr-1 text-sm">
+            <ul className="space-y-3 max-h-64 overflow-y-auto pr-1 text-sm">
               {cart.map((item) => (
-                <li key={item.key} className="flex justify-between gap-3">
-                  <span className="text-[#353C39] truncate">
-                    {item.quantity} × {item.name} ({item.variant})
-                  </span>
-                  <span className="tabular-nums font-medium shrink-0">
+                <li key={item.key} className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-10 h-10 rounded-md overflow-hidden bg-[#F2EEE4] shrink-0 border border-[#EAE5D9]">
+                      <ResilientImage src={item.imageUrl} alt={item.name} />
+                    </div>
+                    <span className="text-[#353C39] truncate text-xs sm:text-sm">
+                      {item.quantity} × {item.name} ({item.variant})
+                    </span>
+                  </div>
+                  <span className="tabular-nums font-medium shrink-0 text-xs sm:text-sm">
                     {formatINR(item.unitPrice * item.quantity)}
                   </span>
                 </li>

@@ -40,7 +40,7 @@ service cloud.firestore {
         && (!('description' in d) || (d.description is string && d.description.size() <= 800))
         && (!('descriptionTa' in d) || (d.descriptionTa is string && d.descriptionTa.size() <= 1000))
         && (!('origin' in d) || (d.origin is string && d.origin.size() <= 80))
-        && (!('imageUrl' in d) || (d.imageUrl is string && d.imageUrl.size() <= 300))
+        && (!('imageUrl' in d) || (d.imageUrl is string && d.imageUrl.size() <= 1000))
         && (!('rating' in d) || (d.rating is number && d.rating >= 0 && d.rating <= 5))
         && (!('featured' in d) || d.featured is bool)
         && (!('bestseller' in d) || d.bestseller is bool)
@@ -106,10 +106,11 @@ service cloud.firestore {
 
     function isValidOrderItem(d) {
       return d.keys().hasAll(['productId', 'name', 'quantity', 'unitPrice', 'gstRate', 'lineTotal'])
-        && d.keys().hasOnly(['productId', 'name', 'variant', 'quantity', 'unitPrice', 'gstRate', 'lineTotal'])
+        && d.keys().hasOnly(['productId', 'name', 'variant', 'imageUrl', 'quantity', 'unitPrice', 'gstRate', 'lineTotal'])
         && d.productId is string && d.productId.size() >= 1 && d.productId.size() <= 64
         && d.name is string && d.name.size() >= 1 && d.name.size() <= 140
         && (!('variant' in d) || (d.variant is string && d.variant.size() <= 60))
+        && (!('imageUrl' in d) || (d.imageUrl is string && d.imageUrl.size() <= 1000))
         && d.quantity is number && d.quantity >= 1 && d.quantity <= 200
         && d.unitPrice is number && d.unitPrice >= 0 && d.unitPrice <= 1000000
         && d.gstRate is number && d.gstRate >= 0 && d.gstRate <= 28

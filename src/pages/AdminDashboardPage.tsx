@@ -20,6 +20,7 @@ import {
   Download,
   Mail,
   Package,
+  Pencil,
   Plus,
   RefreshCw,
   Send,
@@ -27,6 +28,7 @@ import {
   ShoppingBag,
   Trash2,
   Users,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -40,10 +42,17 @@ import {
   YAxis,
 } from 'recharts';
 import { BrandMark } from '../components/BrandMark';
+import {
+  ProductImageManager,
+  createInitialImageValue,
+  resolvePrimaryImageUrl,
+  type ProductImageValue,
+} from '../components/ProductImageManager';
+import { ResilientImage } from '../components/ResilientImage';
 import { useStore } from '../context/StoreContext';
-import { MEDIA } from '../data/catalog';
 import { ADMIN_EMAIL, OperationType, db, handleFirestoreError } from '../lib/firebase';
 import { downloadCSV, formatDateShort, formatINR, sanitizeId } from '../lib/format';
+import { deleteStorageImageSafe, validateImageUrl } from '../lib/productImages';
 import { Order, OrderStatus, Product } from '../types/store';
 
 type AdminTab = 'overview' | 'orders' | 'inventory' | 'customers' | 'notifications' | 'settings';
@@ -107,6 +116,24 @@ export function AdminDashboardPage() {
   const [pGst, setPGst] = useState('5');
   const [pStock, setPStock] = useState('40');
   const [pUnit, setPUnit] = useState('500 g pack');
+  const [pImage, setPImage] = useState<ProductImageValue>(() => createInitialImageValue());
+  const [pImageUploading, setPImageUploading] = useState(false);
+
+  // Edit Product Modal State
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [eName, setEName] = useState('');
+  const [eNameTa, setENameTa] = useState('');
+  const [eBrand, setEBrand] = useState('');
+  const [eCat, setECat] = useState('pantry-spices');
+  const [ePrice, setEPrice] = useState('');
+  const [eMrp, setEMrp] = useState('');
+  const [eGst, setEGst] = useState('5');
+  const [eStock, setEStock] = useState('0');
+  const [eUnit, setEUnit] = useState('');
+  const [eDescription, setEDescription] = useState('');
+  const [eImage, setEImage] = useState<ProductImageValue>(() => createInitialImageValue());
+  const [eImageUploading, setEImageUploading] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Store settings form
   const [sAnnouncement, setSAnnouncement] = useState(settings.announcement);
@@ -310,8 +337,18 @@ export function AdminDashboardPage() {
 
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (pImageUploading) {
+      showToast('Please wait for the image upload to finish.');
+      return;
+    }
+    const urlCheck = validateImageUrl(pImage.externalUrl);
+    if (pImage.externalUrl.trim() && !urlCheck.valid && !pImage.uploadedUrl.trim()) {
+      showToast(urlCheck.reason || 'Please enter a valid image URL.');
+      return;
+    }
     const id = sanitizeId(pName);
     if (!id) return;
+    const finalImageUrl = resolvePrimaryImageUrl(pImage);
     try {
       await setDoc(doc(db, 'products', id), {
         sku: `ASM-${id.slice(0, 5).toUpperCase()}`,
@@ -328,7 +365,7 @@ export function AdminDashboardPage() {
         stock: Number(pStock) || 0,
         unit: pUnit.trim().slice(0, 40),
         origin: 'Tamil Nadu',
-        imageUrl: MEDIA.pantry,
+        imageUrl: finalImageUrl,
         rating: 4.8,
         featured: false,
         bestseller: false,
@@ -337,10 +374,89 @@ export function AdminDashboardPage() {
       });
       setPName('');
       setPNameTa('');
+      setPImage(createInitialImageValue());
       await refreshCatalog();
       showToast('Product saved to Firestore');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `products/${id}`);
+    }
+  };
+
+  const openEditProduct = (product: Product) => {
+    setEditingProduct(product);
+    setEName(product.name);
+    setENameTa(product.nameTa || '');
+    setEBrand(product.brand);
+    setECat(product.categoryId);
+    setEPrice(String(product.price));
+    setEMrp(String(product.mrp));
+    setEGst(String(product.gstRate));
+    setEStock(String(product.stock));
+    setEUnit(product.unit);
+    setEDescription(product.description || '');
+    setEImage(createInitialImageValue(product.imageUrl));
+  };
+
+  const closeEditProduct = () => {
+    // Discard any unsaved newly uploaded Storage file if admin cancels editing
+    if (editingProduct && eImage.uploadedPath && eImage.uploadedUrl !== editingProduct.imageUrl) {
+      void deleteStorageImageSafe(eImage.uploadedPath);
+    }
+    setEditingProduct(null);
+  };
+
+  const handleSaveEditProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProduct) return;
+    if (eImageUploading) {
+      showToast('Please wait for the image upload to finish.');
+      return;
+    }
+    const urlCheck = validateImageUrl(eImage.externalUrl);
+    if (eImage.externalUrl.trim() && !urlCheck.valid && eImage.primarySource === 'url') {
+      showToast(urlCheck.reason || 'Please enter a valid HTTP/HTTPS image URL.');
+      return;
+    }
+    const finalImageUrl = resolvePrimaryImageUrl(eImage);
+    const previousImageUrl = editingProduct.imageUrl;
+
+    setSavingEdit(true);
+    try {
+      await setDoc(doc(db, 'products', editingProduct.id), {
+        sku: editingProduct.sku,
+        slug: editingProduct.slug,
+        name: eName.trim().slice(0, 140),
+        nameTa: (eNameTa.trim() || eName.trim()).slice(0, 180),
+        description: (eDescription.trim() || `${eName.trim()} curated for AASIM SUPER MARKET.`).slice(0, 800),
+        descriptionTa: (editingProduct.descriptionTa || eNameTa.trim() || eName.trim()).slice(0, 1000),
+        categoryId: eCat,
+        brand: eBrand.trim().slice(0, 80),
+        price: Number(ePrice) || 0,
+        mrp: Math.max(Number(ePrice) || 0, Number(eMrp) || 0),
+        gstRate: Number(eGst) || 0,
+        stock: Math.max(0, Number(eStock) || 0),
+        unit: eUnit.trim().slice(0, 40),
+        origin: editingProduct.origin || 'Tamil Nadu',
+        imageUrl: finalImageUrl,
+        rating: editingProduct.rating ?? 4.8,
+        featured: Boolean(editingProduct.featured),
+        bestseller: Boolean(editingProduct.bestseller),
+        specialOffer: Boolean(editingProduct.specialOffer),
+        updatedAt: serverTimestamp(),
+      });
+
+      // Clean up replaced/removed Storage image only after Firestore update succeeds
+      if (previousImageUrl && previousImageUrl !== finalImageUrl) {
+        void deleteStorageImageSafe(previousImageUrl);
+      }
+
+      setEditingProduct(null);
+      await refreshCatalog();
+      showToast(`Updated ${eName.trim()}`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `products/${editingProduct.id}`);
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -375,13 +491,16 @@ export function AdminDashboardPage() {
     }
   };
 
-  const handleDeleteProduct = async (id: string) => {
+  const handleDeleteProduct = async (product: Product) => {
     try {
-      await deleteDoc(doc(db, 'products', id));
+      await deleteDoc(doc(db, 'products', product.id));
+      if (product.imageUrl) {
+        void deleteStorageImageSafe(product.imageUrl);
+      }
       await refreshCatalog();
       showToast('Product removed');
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `products/${id}`);
+      handleFirestoreError(error, OperationType.DELETE, `products/${product.id}`);
     }
   };
 
@@ -851,11 +970,19 @@ export function AdminDashboardPage() {
                   <input type="number" value={pStock} onChange={(e) => setPStock(e.target.value)} placeholder="Qty" className="px-2 py-2 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg tabular-nums" />
                 </div>
               </div>
+              <ProductImageManager
+                value={pImage}
+                onChange={setPImage}
+                productSlug={sanitizeId(pName) || 'new-product'}
+                productLabel={pName.trim() || 'New Product'}
+                onUploadingChange={setPImageUploading}
+              />
               <button
                 type="submit"
-                className="px-5 py-2 bg-[#063729] text-white text-xs font-medium rounded-lg hover:bg-[#0B4F3B] cursor-pointer"
+                disabled={pImageUploading}
+                className="px-5 py-2 bg-[#063729] text-white text-xs font-medium rounded-lg hover:bg-[#0B4F3B] disabled:opacity-50 cursor-pointer"
               >
-                Save Product to Firestore
+                {pImageUploading ? 'Waiting for Image Upload...' : 'Save Product to Firestore'}
               </button>
             </form>
 
@@ -875,8 +1002,15 @@ export function AdminDashboardPage() {
                     <tr key={p.id} className="hover:bg-[#FAF8F3]">
                       <td className="px-4 py-3 font-mono text-xs text-[#666E6A]">{p.sku}</td>
                       <td className="px-4 py-3">
-                        <p className="font-medium text-[#161918]">{p.name}</p>
-                        <p className="text-xs text-[#666E6A]">{p.brand} · {p.unit}</p>
+                        <div className="flex items-center gap-3">
+                          <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#F2EEE4] border border-[#E4DFD2] shrink-0">
+                            <ResilientImage src={p.imageUrl} alt={p.name} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-medium text-[#161918] truncate">{p.name}</p>
+                            <p className="text-xs text-[#666E6A]">{p.brand} · {p.unit}</p>
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums">{formatINR(p.price)}</td>
                       <td className="px-4 py-3 text-right tabular-nums">
@@ -884,7 +1018,14 @@ export function AdminDashboardPage() {
                           {p.stock}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                      <td className="px-4 py-3 text-right space-x-3 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openEditProduct(p)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[#063729] hover:underline cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" /> Edit
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleAdjustStock(p, p.stock + 10)}
@@ -894,7 +1035,7 @@ export function AdminDashboardPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDeleteProduct(p.id)}
+                          onClick={() => handleDeleteProduct(p)}
                           aria-label={`Delete ${p.name}`}
                           className="text-[#7E8581] hover:text-[#B91C1C] cursor-pointer"
                         >
@@ -906,6 +1047,145 @@ export function AdminDashboardPage() {
                 </tbody>
               </table>
             </div>
+
+            {/* Edit Product Modal */}
+            {editingProduct && (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-[#061D16]/50 p-4 overflow-y-auto"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Edit ${editingProduct.name}`}
+              >
+                <div className="bg-white border border-[#E4DFD2] rounded-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto shadow-2xl">
+                  <div className="flex items-center justify-between px-6 py-4 border-b border-[#E4DFD2] sticky top-0 bg-white z-10">
+                    <div>
+                      <p className="text-[11px] font-mono text-[#9E7E3E]">{editingProduct.sku}</p>
+                      <h2 className="font-display text-lg font-semibold text-[#063729]">
+                        Edit Product
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={closeEditProduct}
+                      aria-label="Close edit modal"
+                      className="p-2 rounded-lg text-[#4B524F] hover:bg-[#F2EEE4] cursor-pointer"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <form onSubmit={handleSaveEditProduct} className="p-6 space-y-5 text-sm">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-medium text-[#4B524F] mb-1">Product Name (EN)</label>
+                        <input
+                          required
+                          value={eName}
+                          onChange={(e) => setEName(e.target.value)}
+                          className="w-full px-3 py-2 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#4B524F] mb-1">Tamil Name</label>
+                        <input
+                          value={eNameTa}
+                          onChange={(e) => setENameTa(e.target.value)}
+                          className="w-full px-3 py-2 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#4B524F] mb-1">Category</label>
+                        <select
+                          value={eCat}
+                          onChange={(e) => setECat(e.target.value)}
+                          className="w-full px-3 py-2 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg"
+                        >
+                          {categories.map((c) => (
+                            <option key={c.id} value={c.id}>{c.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#4B524F] mb-1">Brand</label>
+                        <input
+                          required
+                          value={eBrand}
+                          onChange={(e) => setEBrand(e.target.value)}
+                          className="w-full px-3 py-2 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#4B524F] mb-1">Unit</label>
+                        <input
+                          required
+                          value={eUnit}
+                          onChange={(e) => setEUnit(e.target.value)}
+                          className="w-full px-3 py-2 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div>
+                          <label className="block text-[11px] text-[#4B524F] mb-1">Price (₹)</label>
+                          <input type="number" value={ePrice} onChange={(e) => setEPrice(e.target.value)} className="w-full px-2 py-2 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg tabular-nums" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#4B524F] mb-1">MRP (₹)</label>
+                          <input type="number" value={eMrp} onChange={(e) => setEMrp(e.target.value)} className="w-full px-2 py-2 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg tabular-nums" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#4B524F] mb-1">GST %</label>
+                          <input type="number" value={eGst} onChange={(e) => setEGst(e.target.value)} className="w-full px-2 py-2 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg tabular-nums" />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#4B524F] mb-1">Stock</label>
+                          <input type="number" value={eStock} onChange={(e) => setEStock(e.target.value)} className="w-full px-2 py-2 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg tabular-nums" />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#4B524F] mb-1">Description</label>
+                      <textarea
+                        rows={2}
+                        value={eDescription}
+                        onChange={(e) => setEDescription(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg"
+                      />
+                    </div>
+
+                    <ProductImageManager
+                      value={eImage}
+                      onChange={setEImage}
+                      productSlug={editingProduct.slug}
+                      productLabel={eName.trim() || editingProduct.name}
+                      onUploadingChange={setEImageUploading}
+                      initialStorageUrl={editingProduct.imageUrl}
+                    />
+
+                    <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-[#E4DFD2]">
+                      <button
+                        type="button"
+                        onClick={closeEditProduct}
+                        className="px-4 py-2 text-xs font-medium border border-[#D8D1C2] text-[#353C39] rounded-lg hover:bg-[#F2EEE4] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingEdit || eImageUploading}
+                        className="px-5 py-2 bg-[#063729] text-white text-xs font-medium rounded-lg hover:bg-[#0B4F3B] disabled:opacity-50 cursor-pointer"
+                      >
+                        {eImageUploading
+                          ? 'Uploading Image...'
+                          : savingEdit
+                          ? 'Saving Changes...'
+                          : 'Save Changes'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

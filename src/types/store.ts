@@ -97,6 +97,7 @@ export interface OrderItem {
   productId: string;
   name: string;
   variant?: string;
+  imageUrl?: string;
   quantity: number;
   unitPrice: number;
   gstRate: number;
