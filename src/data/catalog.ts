@@ -10,12 +10,13 @@ export const MEDIA = {
 };
 
 export const DEFAULT_SETTINGS: StoreSettings = {
-  announcement: 'Free express delivery on orders above ₹499 · Same-day dispatch in Chennai & Tamil Nadu',
-  announcementTa: '₹499க்கு மேல் ஆர்டர்களுக்கு இலவச விரைவு டெலிவரி · சென்னை மற்றும் தமிழ்நாடு முழுவதும்',
+  announcement: 'Free express delivery on orders above ₹499 · Same-day dispatch from Kadayanallur across Tamil Nadu',
+  announcementTa: '₹499க்கு மேல் ஆர்டர்களுக்கு இலவச விரைவு டெலிவரி · கடையநல்லூர் மற்றும் தமிழ்நாடு முழுவதும்',
   freeDeliveryThreshold: 499,
   deliveryFee: 29,
-  supportPhone: '+91 44 4892 1530',
+  supportPhone: '8015455251',
   supportEmail: 'concierge@aasimsupermarket.in',
+  storeAddress: '39J3+2H3, Irasaliyapuram St, Ayyapuram, Kadayanallur, Tamil Nadu 627751',
 };
 
 export const INITIAL_CATEGORIES: Category[] = [

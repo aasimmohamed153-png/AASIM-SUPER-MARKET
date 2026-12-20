@@ -6,6 +6,7 @@ import {
   limit,
   query,
   serverTimestamp,
+  setDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { CheckCircle2, CreditCard, MapPin, Truck } from 'lucide-react';
@@ -15,7 +16,7 @@ import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
-import { OperationType, db, handleFirestoreError } from '../lib/firebase';
+import { ADMIN_EMAIL, OperationType, db, handleFirestoreError } from '../lib/firebase';
 import { formatINR } from '../lib/format';
 import { Address, PaymentMethod } from '../types/store';
 
@@ -210,14 +211,106 @@ export function CheckoutPage() {
         });
       });
 
+      const orderItemsSnapshot = cart.map((item) => ({
+        name: item.name.slice(0, 140),
+        variant: item.variant.slice(0, 60),
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        gstRate: item.gstRate,
+        lineTotal: item.unitPrice * item.quantity,
+      }));
+      const totalsSnapshot = { ...totals };
+      const couponCodeSnapshot = appliedCoupon?.code;
+      const orderDateIso = new Date().toISOString();
+
       await batch.commit();
+
+      // Order is now safely committed in Firestore; confirm immediately to the customer.
       setConfirmedOrder({
         orderNumber,
-        grandTotal: totals.grandTotal,
+        grandTotal: totalsSnapshot.grandTotal,
         eta: pincodeInfo?.eta || 'Same-day or next-morning delivery',
         city: values.city,
       });
       clearCart();
+
+      // Fire real-time admin email notification (never blocks, cancels, or deletes the order).
+      void (async () => {
+        let logStatus: 'sent' | 'failed' | 'skipped' = 'failed';
+        let recipient = ADMIN_EMAIL;
+        let providerId = '';
+        let errorMessage = '';
+        try {
+          const idToken = await user.getIdToken();
+          const res = await fetch('/api/notifications/new-order', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({
+              orderId,
+              orderNumber,
+              userId: user.uid,
+              customerName: values.customerName,
+              customerEmail: user.email || '',
+              customerPhone: values.customerPhone,
+              addressLine: values.addressLine,
+              city: values.city,
+              pincode: values.pincode,
+              paymentMethod: 'cod',
+              paymentStatus: 'pending',
+              ...(couponCodeSnapshot ? { couponCode: couponCodeSnapshot } : {}),
+              subtotal: totalsSnapshot.subtotal,
+              discount: totalsSnapshot.discount,
+              gstTotal: totalsSnapshot.gstTotal,
+              deliveryFee: totalsSnapshot.deliveryFee,
+              grandTotal: totalsSnapshot.grandTotal,
+              orderDateIso,
+              items: orderItemsSnapshot,
+            }),
+          });
+          const data = (await res.json()) as {
+            status?: 'sent' | 'failed' | 'skipped';
+            recipient?: string;
+            providerId?: string;
+            error?: string;
+          };
+          if (data.recipient) recipient = data.recipient;
+          if (data.providerId) providerId = data.providerId;
+          if (data.status === 'sent' || data.status === 'skipped') {
+            logStatus = data.status;
+          } else {
+            logStatus = 'failed';
+            errorMessage = data.error || `HTTP ${res.status}`;
+          }
+        } catch (notifyErr) {
+          logStatus = 'failed';
+          errorMessage =
+            notifyErr instanceof Error
+              ? notifyErr.message
+              : 'Notification service unreachable.';
+        }
+
+        // Record email delivery outcome for admin audit trail (create-only for customer).
+        try {
+          await setDoc(doc(db, 'notificationLogs', orderId), {
+            orderId,
+            orderNumber,
+            userId: user.uid,
+            recipient: recipient.slice(0, 160),
+            status: logStatus,
+            channel: 'server_api',
+            ...(providerId ? { providerId: providerId.slice(0, 120) } : {}),
+            ...(errorMessage ? { errorMessage: errorMessage.slice(0, 400) } : {}),
+            attempts: 1,
+            ...(logStatus === 'sent' ? { sentAt: serverTimestamp() } : {}),
+            updatedAt: serverTimestamp(),
+          });
+        } catch {
+          // Non-blocking: Cloud Function may have already created the idempotency log.
+        }
+      })();
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'orders');
     } finally {
@@ -276,6 +369,15 @@ export function CheckoutPage() {
       <h1 className="font-display text-3xl font-semibold text-[#063729] mb-2">Secure Checkout</h1>
       <p className="text-sm text-[#4B524F] mb-8">
         Free delivery above ₹{settings.freeDeliveryThreshold} · GST invoice issued automatically.
+        <span className="block text-xs text-[#666E6A] mt-1">
+          Dispatched from {settings.storeAddress} · Store support:{' '}
+          <a
+            href={`tel:${settings.supportPhone.replace(/[^+\d]/g, '')}`}
+            className="text-[#063729] hover:underline tabular-nums"
+          >
+            {settings.supportPhone}
+          </a>
+        </span>
       </p>
 
       {!user && (

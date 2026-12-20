@@ -318,13 +318,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const settingsSnap = await getDoc(doc(db, 'settings', 'store'));
       if (settingsSnap.exists()) {
         const s = settingsSnap.data() as Record<string, unknown>;
+        const rawPhone = String(s.supportPhone ?? '').trim();
+        const rawAddress = String(s.storeAddress ?? '').trim();
+        const rawAnnouncement = String(s.announcement ?? '').trim();
+        const rawAnnouncementTa = String(s.announcementTa ?? '').trim();
+        const isLegacyPhone = !rawPhone || rawPhone === '+91 44 4892 1530';
+        const isLegacyAnn = rawAnnouncement.includes('Same-day dispatch in Chennai & Tamil Nadu');
+        const isLegacyAnnTa = rawAnnouncementTa.includes('சென்னை மற்றும் தமிழ்நாடு முழுவதும்');
         setSettings({
-          announcement: String(s.announcement ?? DEFAULT_SETTINGS.announcement),
-          announcementTa: String(s.announcementTa ?? DEFAULT_SETTINGS.announcementTa),
+          announcement: isLegacyAnn ? DEFAULT_SETTINGS.announcement : (rawAnnouncement || DEFAULT_SETTINGS.announcement),
+          announcementTa: isLegacyAnnTa ? DEFAULT_SETTINGS.announcementTa : (rawAnnouncementTa || DEFAULT_SETTINGS.announcementTa),
           freeDeliveryThreshold: Number(s.freeDeliveryThreshold ?? DEFAULT_SETTINGS.freeDeliveryThreshold),
           deliveryFee: Number(s.deliveryFee ?? DEFAULT_SETTINGS.deliveryFee),
-          supportPhone: String(s.supportPhone ?? DEFAULT_SETTINGS.supportPhone),
+          supportPhone: isLegacyPhone ? DEFAULT_SETTINGS.supportPhone : rawPhone,
           supportEmail: String(s.supportEmail ?? DEFAULT_SETTINGS.supportEmail),
+          storeAddress: rawAddress || DEFAULT_SETTINGS.storeAddress,
         });
       }
     } catch {
@@ -413,6 +421,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         deliveryFee: DEFAULT_SETTINGS.deliveryFee,
         supportPhone: DEFAULT_SETTINGS.supportPhone,
         supportEmail: DEFAULT_SETTINGS.supportEmail,
+        storeAddress: DEFAULT_SETTINGS.storeAddress,
         updatedAt: serverTimestamp(),
       });
       count += 1;

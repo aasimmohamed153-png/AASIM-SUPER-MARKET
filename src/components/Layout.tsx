@@ -63,6 +63,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   தமிழ்
                 </button>
               </div>
+              <a
+                href={`tel:${settings.supportPhone.replace(/[^+\d]/g, '')}`}
+                className="hidden lg:inline text-[#EFE9DC] hover:text-[#C6A25E] whitespace-nowrap tabular-nums"
+              >
+                {settings.supportPhone}
+              </a>
               <Link to="/orders" className="hidden sm:inline text-[#EFE9DC] hover:text-[#C6A25E] whitespace-nowrap">
                 {t.navOrders}
               </Link>
@@ -142,6 +148,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Link to="/shop?offer=1" onClick={() => setMobileMenuOpen(false)} className="py-2">{t.navOffers}</Link>
             <Link to="/orders" onClick={() => setMobileMenuOpen(false)} className="py-2">{t.navOrders}</Link>
             <Link to="/account" onClick={() => setMobileMenuOpen(false)} className="py-2">{t.navAccount}</Link>
+            <Link to="/contact" onClick={() => setMobileMenuOpen(false)} className="py-2">Contact & Store Address</Link>
             <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="py-2">{t.navAdmin}</Link>
             <button
               type="button"
@@ -196,13 +203,26 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 </button>
               </li>
               <li><Link to="/cart" className="hover:text-[#C6A25E]">Shopping Bag & Coupons</Link></li>
+              <li><Link to="/contact" className="hover:text-[#C6A25E]">Contact & Store Address</Link></li>
             </ul>
           </div>
 
           <div>
             <h3 className="font-display text-sm font-semibold text-white mb-4">Concierge Desk</h3>
-            <p className="text-sm text-[#CFC8B7] mb-1.5 tabular-nums">{settings.supportPhone}</p>
-            <p className="text-sm text-[#CFC8B7] mb-4">{settings.supportEmail}</p>
+            <p className="text-sm text-[#CFC8B7] mb-1.5 tabular-nums">
+              <a
+                href={`tel:${settings.supportPhone.replace(/[^+\d]/g, '')}`}
+                className="hover:text-[#C6A25E]"
+              >
+                {settings.supportPhone}
+              </a>
+            </p>
+            <p className="text-sm text-[#CFC8B7] mb-2">{settings.supportEmail}</p>
+            {settings.storeAddress && (
+              <p className="text-xs text-[#BFB8A6] leading-relaxed mb-4">
+                {settings.storeAddress}
+              </p>
+            )}
             <div className="flex items-center gap-2 text-xs">
               <button
                 type="button"

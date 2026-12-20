@@ -1,0 +1,10 @@
+# Keep Firebase Cloud Functions and local tooling separate from Vercel deployments
+functions
+firestore.rules
+firebase-blueprint.json
+firebase.json
+eslint.config.mjs
+security_spec.md
+.env
+.env.local
+.env*.local

@@ -11,7 +11,7 @@ export const TRANSLATIONS = {
     navOrders: 'Orders',
     navAccount: 'Account',
     cart: 'Bag',
-    heroKicker: 'Chennai · Coimbatore · Madurai · Same-Day Dispatch',
+    heroKicker: 'Kadayanallur · Tamil Nadu · Same-Day Dispatch',
     heroTitle: 'Fine provisions, sourced fresh at dawn.',
     heroSubtitle:
       'Discover GI-tagged orchard harvests, wood-pressed oils, heirloom Tamil grains, and artisanal dairy delivered straight to your kitchen.',
@@ -90,7 +90,7 @@ export const TRANSLATIONS = {
     navOrders: 'ஆர்டர்கள்',
     navAccount: 'கணக்கு',
     cart: 'பை',
-    heroKicker: 'சென்னை · கோவை · மதுரை · அன்றைய தின டெலிவரி',
+    heroKicker: 'கடையநல்லூர் · தமிழ்நாடு · அன்றைய தின டெலிவரி',
     heroTitle: 'அதிகாலை அறுவடை, தரமான மளிகை பொருட்கள்.',
     heroSubtitle:
       'புதிய பழங்கள், மரச்செக்கு எண்ணெய், தஞ்சாவூர் அரிசி மற்றும் தூய பண்ணை பால் பொருட்கள் உங்கள் வீடு தேடி வருகின்றன.',

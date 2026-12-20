@@ -156,4 +156,5 @@ export interface StoreSettings {
   deliveryFee: number;
   supportPhone: string;
   supportEmail: string;
+  storeAddress?: string;
 }

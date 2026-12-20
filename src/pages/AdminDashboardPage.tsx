@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   orderBy,
@@ -11,16 +12,21 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import {
+  AlertCircle,
+  ArrowLeft,
   BarChart3,
+  CheckCircle2,
   Database,
   Download,
+  Mail,
   Package,
   Plus,
+  RefreshCw,
+  Send,
   Settings,
   ShoppingBag,
   Trash2,
   Users,
-  ArrowLeft,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -40,7 +46,30 @@ import { ADMIN_EMAIL, OperationType, db, handleFirestoreError } from '../lib/fir
 import { downloadCSV, formatDateShort, formatINR, sanitizeId } from '../lib/format';
 import { Order, OrderStatus, Product } from '../types/store';
 
-type AdminTab = 'overview' | 'orders' | 'inventory' | 'customers' | 'settings';
+type AdminTab = 'overview' | 'orders' | 'inventory' | 'customers' | 'notifications' | 'settings';
+
+interface NotificationLogEntry {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  userId: string;
+  recipient: string;
+  status: 'sending' | 'sent' | 'failed' | 'skipped';
+  channel: 'cloud_function' | 'server_api';
+  providerId?: string;
+  errorMessage?: string;
+  attempts: number;
+  sentAt: Date | null;
+  updatedAt: Date | null;
+}
+
+interface EmailStatusInfo {
+  resendConfigured: boolean;
+  fromConfigured: boolean;
+  adminConfigured: boolean;
+  recipientHint: string;
+  fromSender?: string;
+}
 
 export function AdminDashboardPage() {
   const {
@@ -60,6 +89,11 @@ export function AdminDashboardPage() {
   const [tab, setTab] = useState<AdminTab>('overview');
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<Array<{ id: string; name: string; email: string }>>([]);
+  const [notificationLogs, setNotificationLogs] = useState<NotificationLogEntry[]>([]);
+  const [emailStatus, setEmailStatus] = useState<EmailStatusInfo | null>(null);
+  const [sendingTest, setSendingTest] = useState(false);
+  const [retryingOrderId, setRetryingOrderId] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [seeding, setSeeding] = useState(false);
 
@@ -79,12 +113,14 @@ export function AdminDashboardPage() {
   const [sThreshold, setSThreshold] = useState(String(settings.freeDeliveryThreshold));
   const [sFee, setSFee] = useState(String(settings.deliveryFee));
   const [sPhone, setSPhone] = useState(settings.supportPhone);
+  const [sAddress, setSAddress] = useState(settings.storeAddress || '');
 
   useEffect(() => {
     setSAnnouncement(settings.announcement);
     setSThreshold(String(settings.freeDeliveryThreshold));
     setSFee(String(settings.deliveryFee));
     setSPhone(settings.supportPhone);
+    setSAddress(settings.storeAddress || '');
   }, [settings]);
 
   useEffect(() => {
@@ -142,6 +178,51 @@ export function AdminDashboardPage() {
             })
           );
         }
+
+        try {
+          const logSnap = await getDocs(
+            query(collection(db, 'notificationLogs'), orderBy('updatedAt', 'desc'), limit(50))
+          );
+          if (!cancelled) {
+            setNotificationLogs(
+              logSnap.docs.map((d) => {
+                const data = d.data() as Record<string, unknown>;
+                const sAt = data.sentAt as { toDate?: () => Date } | undefined;
+                const uAt = data.updatedAt as { toDate?: () => Date } | undefined;
+                return {
+                  id: d.id,
+                  orderId: String(data.orderId ?? d.id),
+                  orderNumber: String(data.orderNumber ?? d.id),
+                  userId: String(data.userId ?? ''),
+                  recipient: String(data.recipient ?? ADMIN_EMAIL),
+                  status: (data.status as NotificationLogEntry['status']) || 'failed',
+                  channel: (data.channel as NotificationLogEntry['channel']) || 'server_api',
+                  providerId: data.providerId ? String(data.providerId) : undefined,
+                  errorMessage: data.errorMessage ? String(data.errorMessage) : undefined,
+                  attempts: Number(data.attempts ?? 1),
+                  sentAt: sAt?.toDate ? sAt.toDate() : null,
+                  updatedAt: uAt?.toDate ? uAt.toDate() : null,
+                };
+              })
+            );
+          }
+        } catch (logErr) {
+          console.warn('Notification logs load warning:', logErr);
+        }
+
+        if (user) {
+          try {
+            const idToken = await user.getIdToken();
+            const statusRes = await fetch('/api/notifications/status', {
+              headers: { Authorization: `Bearer ${idToken}` },
+            });
+            if (statusRes.ok && !cancelled) {
+              setEmailStatus((await statusRes.json()) as EmailStatusInfo);
+            }
+          } catch {
+            // non-blocking
+          }
+        }
       } catch (err) {
         console.warn('Admin load warning:', err);
       } finally {
@@ -152,7 +233,7 @@ export function AdminDashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [isAdmin]);
+  }, [isAdmin, user]);
 
   const kpis = useMemo(() => {
     const activeOrders = orders.filter((o) => o.status !== 'cancelled');
@@ -304,6 +385,167 @@ export function AdminDashboardPage() {
     }
   };
 
+  const refreshNotificationLogs = async () => {
+    try {
+      const logSnap = await getDocs(
+        query(collection(db, 'notificationLogs'), orderBy('updatedAt', 'desc'), limit(50))
+      );
+      setNotificationLogs(
+        logSnap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          const sAt = data.sentAt as { toDate?: () => Date } | undefined;
+          const uAt = data.updatedAt as { toDate?: () => Date } | undefined;
+          return {
+            id: d.id,
+            orderId: String(data.orderId ?? d.id),
+            orderNumber: String(data.orderNumber ?? d.id),
+            userId: String(data.userId ?? ''),
+            recipient: String(data.recipient ?? ADMIN_EMAIL),
+            status: (data.status as NotificationLogEntry['status']) || 'failed',
+            channel: (data.channel as NotificationLogEntry['channel']) || 'server_api',
+            providerId: data.providerId ? String(data.providerId) : undefined,
+            errorMessage: data.errorMessage ? String(data.errorMessage) : undefined,
+            attempts: Number(data.attempts ?? 1),
+            sentAt: sAt?.toDate ? sAt.toDate() : null,
+            updatedAt: uAt?.toDate ? uAt.toDate() : null,
+          };
+        })
+      );
+      if (user) {
+        const idToken = await user.getIdToken();
+        const statusRes = await fetch('/api/notifications/status', {
+          headers: { Authorization: `Bearer ${idToken}` },
+        });
+        if (statusRes.ok) {
+          setEmailStatus((await statusRes.json()) as EmailStatusInfo);
+        }
+      }
+    } catch {
+      showToast('Unable to refresh notification logs');
+    }
+  };
+
+  const handleSendTestEmail = async () => {
+    if (!user) return;
+    setSendingTest(true);
+    setTestResult(null);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/notifications/test', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        providerId?: string;
+        recipient?: string;
+        orderNumber?: string;
+        error?: string;
+      };
+      if (res.ok && data.ok) {
+        setTestResult({
+          ok: true,
+          message: `Test email (${data.orderNumber}) accepted by Resend for ${data.recipient}. Provider ID: ${data.providerId || 'n/a'}. Please confirm arrival in your inbox.`,
+        });
+      } else {
+        setTestResult({
+          ok: false,
+          message: data.error || `Request failed with HTTP ${res.status}.`,
+        });
+      }
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Unable to reach notification server.',
+      });
+    } finally {
+      setSendingTest(false);
+    }
+  };
+
+  const handleRetryOrderEmail = async (log: NotificationLogEntry) => {
+    if (!user) return;
+    setRetryingOrderId(log.orderId);
+    try {
+      const orderDoc = await getDoc(doc(db, 'orders', log.orderId));
+      if (!orderDoc.exists()) {
+        showToast('Order document not found');
+        return;
+      }
+      const orderData = orderDoc.data() as Record<string, unknown>;
+      const itemsSnap = await getDocs(collection(db, 'orders', log.orderId, 'items'));
+      const items = itemsSnap.docs.map((d) => d.data());
+      const cAt = orderData.createdAt as { toDate?: () => Date } | undefined;
+
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/notifications/new-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          orderId: log.orderId,
+          orderNumber: String(orderData.orderNumber ?? log.orderNumber),
+          userId: String(orderData.userId ?? log.userId),
+          customerName: String(orderData.customerName ?? ''),
+          customerEmail: String(orderData.customerEmail ?? ''),
+          customerPhone: String(orderData.customerPhone ?? ''),
+          addressLine: String(orderData.addressLine ?? ''),
+          city: String(orderData.city ?? ''),
+          pincode: String(orderData.pincode ?? ''),
+          paymentMethod: String(orderData.paymentMethod ?? 'cod'),
+          paymentStatus: String(orderData.paymentStatus ?? 'pending'),
+          ...(orderData.couponCode ? { couponCode: String(orderData.couponCode) } : {}),
+          subtotal: Number(orderData.subtotal ?? 0),
+          discount: Number(orderData.discount ?? 0),
+          gstTotal: Number(orderData.gstTotal ?? 0),
+          deliveryFee: Number(orderData.deliveryFee ?? 0),
+          grandTotal: Number(orderData.grandTotal ?? 0),
+          orderDateIso: cAt?.toDate ? cAt.toDate().toISOString() : undefined,
+          items,
+          forceRetry: true,
+        }),
+      });
+      const data = (await res.json()) as {
+        status?: 'sent' | 'failed' | 'skipped';
+        providerId?: string;
+        recipient?: string;
+        error?: string;
+      };
+      const nextStatus: NotificationLogEntry['status'] =
+        data.status === 'sent' ? 'sent' : data.status === 'skipped' ? 'skipped' : 'failed';
+
+      await setDoc(doc(db, 'notificationLogs', log.orderId), {
+        orderId: log.orderId,
+        orderNumber: String(orderData.orderNumber ?? log.orderNumber),
+        userId: String(orderData.userId ?? log.userId),
+        recipient: String(data.recipient || log.recipient || ADMIN_EMAIL).slice(0, 160),
+        status: nextStatus,
+        channel: 'server_api',
+        ...(data.providerId ? { providerId: data.providerId.slice(0, 120) } : {}),
+        ...(data.error ? { errorMessage: data.error.slice(0, 400) } : {}),
+        attempts: Math.min(50, (log.attempts || 1) + 1),
+        ...(nextStatus === 'sent' ? { sentAt: serverTimestamp() } : {}),
+        updatedAt: serverTimestamp(),
+      });
+
+      await refreshNotificationLogs();
+      showToast(
+        nextStatus === 'sent'
+          ? `Order alert resent for ${log.orderNumber}`
+          : data.error || 'Retry failed'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Retry failed');
+    } finally {
+      setRetryingOrderId(null);
+    }
+  };
+
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -314,6 +556,7 @@ export function AdminDashboardPage() {
         deliveryFee: Number(sFee) || 29,
         supportPhone: sPhone.trim().slice(0, 30),
         supportEmail: settings.supportEmail,
+        storeAddress: sAddress.trim().slice(0, 240),
         updatedAt: serverTimestamp(),
       });
       await refreshCatalog();
@@ -378,6 +621,7 @@ export function AdminDashboardPage() {
                 { id: 'orders', label: 'Orders', icon: ShoppingBag },
                 { id: 'inventory', label: 'Inventory', icon: Package },
                 { id: 'customers', label: 'Customers', icon: Users },
+                { id: 'notifications', label: 'Email Alerts', icon: Mail },
                 { id: 'settings', label: 'Settings', icon: Settings },
               ] as const
             ).map((item) => {
@@ -433,6 +677,7 @@ export function AdminDashboardPage() {
               {tab === 'orders' && 'Order Fulfillment Queue'}
               {tab === 'inventory' && 'Catalog & Stock Inventory'}
               {tab === 'customers' && 'Registered Customers'}
+              {tab === 'notifications' && 'New Order Email Alerts'}
               {tab === 'settings' && 'Storefront Settings'}
             </h1>
           </div>
@@ -693,6 +938,218 @@ export function AdminDashboardPage() {
           </div>
         )}
 
+        {tab === 'notifications' && (
+          <div className="space-y-6">
+            {/* Readiness Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-white border border-[#E4DFD2] rounded-xl p-5">
+                <p className="text-xs text-[#666E6A] mb-1">Admin Recipient Email</p>
+                <p className="font-mono text-sm font-medium text-[#063729] break-all">
+                  {emailStatus?.recipientHint || ADMIN_EMAIL}
+                </p>
+                <p className="text-[11px] text-[#7E8581] mt-1">
+                  Configured via server secret ADMIN_EMAIL
+                </p>
+              </div>
+              <div className="bg-white border border-[#E4DFD2] rounded-xl p-5">
+                <p className="text-xs text-[#666E6A] mb-1">Resend API Key</p>
+                <p
+                  className={`font-display text-lg font-semibold ${
+                    emailStatus?.resendConfigured ? 'text-[#063729]' : 'text-[#92400E]'
+                  }`}
+                >
+                  {emailStatus?.resendConfigured ? 'Configured' : 'Not Configured'}
+                </p>
+                <p className="text-[11px] text-[#7E8581] mt-1">
+                  Server-side only (never exposed to browser)
+                </p>
+              </div>
+              <div className="bg-white border border-[#E4DFD2] rounded-xl p-5">
+                <p className="text-xs text-[#666E6A] mb-1">Verified Sender Domain</p>
+                <p
+                  className={`font-display text-lg font-semibold ${
+                    emailStatus?.fromConfigured ? 'text-[#063729]' : 'text-[#4B524F]'
+                  }`}
+                >
+                  {emailStatus?.fromConfigured ? 'Custom Domain Set' : 'Resend Sandbox Default'}
+                </p>
+                <p className="text-[11px] text-[#7E8581] mt-1 truncate">
+                  {emailStatus?.fromSender || 'Set RESEND_FROM_EMAIL for custom domain'}
+                </p>
+              </div>
+            </div>
+
+            {/* Test Notification + Setup Guide */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-5 bg-white border border-[#E4DFD2] rounded-xl p-6 space-y-4">
+                <div className="flex items-center gap-2 text-[#063729]">
+                  <Send className="w-4 h-4" />
+                  <h2 className="font-display text-base font-semibold">Inbox Verification Test</h2>
+                </div>
+                <p className="text-xs text-[#4B524F] leading-relaxed">
+                  Send a clearly marked sample order alert to verify that Resend delivers the
+                  branded HTML template to <strong>{ADMIN_EMAIL}</strong>.
+                </p>
+                <button
+                  type="button"
+                  disabled={sendingTest}
+                  onClick={handleSendTestEmail}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#063729] text-white text-xs font-medium rounded-lg hover:bg-[#0B4F3B] disabled:opacity-50 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {sendingTest ? 'Sending Test Alert...' : 'Send Test Order Email'}
+                </button>
+                {testResult && (
+                  <div
+                    className={`p-3 rounded-lg text-xs flex items-start gap-2 leading-relaxed ${
+                      testResult.ok
+                        ? 'bg-[#F0F7F4] border border-[#BFD8CC] text-[#063729]'
+                        : 'bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B]'
+                    }`}
+                  >
+                    {testResult.ok ? (
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    )}
+                    <span>{testResult.message}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="lg:col-span-7 bg-[#FAF8F3] border border-[#E4DFD2] rounded-xl p-6 space-y-3 text-xs text-[#353C39] leading-relaxed">
+                <h2 className="font-display text-base font-semibold text-[#063729]">
+                  Required Configuration
+                </h2>
+                <p>
+                  <strong>1. Instant Server Alerts (Active App):</strong> Set{' '}
+                  <code className="bg-white border border-[#E4DFD2] px-1.5 py-0.5 rounded">
+                    RESEND_API_KEY
+                  </code>
+                  ,{' '}
+                  <code className="bg-white border border-[#E4DFD2] px-1.5 py-0.5 rounded">
+                    ADMIN_EMAIL={ADMIN_EMAIL}
+                  </code>
+                  , and{' '}
+                  <code className="bg-white border border-[#E4DFD2] px-1.5 py-0.5 rounded">
+                    RESEND_FROM_EMAIL
+                  </code>{' '}
+                  in your hosting Secrets panel.
+                </p>
+                <p>
+                  <strong>2. Firebase Cloud Functions v2 (Production Firestore Trigger):</strong>{' '}
+                  Requires Firebase Blaze plan and CLI deployment of the included{' '}
+                  <code className="bg-white border border-[#E4DFD2] px-1.5 py-0.5 rounded">
+                    functions/
+                  </code>{' '}
+                  codebase:
+                </p>
+                <pre className="bg-[#06241B] text-[#FAF8F3] p-3 rounded-lg overflow-x-auto text-[11px] font-mono">
+{`firebase functions:secrets:set RESEND_API_KEY
+firebase functions:secrets:set ADMIN_EMAIL
+firebase functions:secrets:set RESEND_FROM_EMAIL
+cd functions && npm install && cd ..
+firebase deploy --only functions`}
+                </pre>
+                <p className="text-[#666E6A]">
+                  If email delivery fails or secrets are not set yet, customer orders remain safely
+                  saved in Firestore and are never cancelled or deleted.
+                </p>
+              </div>
+            </div>
+
+            {/* Delivery Audit Logs */}
+            <div className="bg-white border border-[#E4DFD2] rounded-xl overflow-hidden">
+              <div className="flex items-center justify-between px-5 py-4 border-b border-[#E4DFD2]">
+                <div>
+                  <h2 className="font-display text-base font-semibold text-[#063729]">
+                    Email Delivery Audit Log
+                  </h2>
+                  <p className="text-xs text-[#666E6A]">
+                    Tracks every order alert with idempotency lock (1 alert per order)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={refreshNotificationLogs}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[#D8D1C2] rounded-lg hover:border-[#063729] cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                </button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-[#F2EEE4] text-xs text-[#4B524F] uppercase">
+                    <tr>
+                      <th className="px-4 py-3">Order</th>
+                      <th className="px-4 py-3">Recipient</th>
+                      <th className="px-4 py-3">Channel</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Details</th>
+                      <th className="px-4 py-3">Updated</th>
+                      <th className="px-4 py-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F0ECE2]">
+                    {notificationLogs.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-8 text-center text-[#666E6A]">
+                          No order notification logs recorded yet. Place a test order to populate this log.
+                        </td>
+                      </tr>
+                    ) : (
+                      notificationLogs.map((log) => (
+                        <tr key={log.id} className="hover:bg-[#FAF8F3]">
+                          <td className="px-4 py-3 font-mono text-xs text-[#063729]">
+                            {log.orderNumber}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-[#353C39]">{log.recipient}</td>
+                          <td className="px-4 py-3 text-xs text-[#666E6A]">
+                            {log.channel === 'cloud_function' ? 'Cloud Function' : 'Server API'}
+                          </td>
+                          <td className="px-4 py-3 text-xs font-semibold uppercase">
+                            <span
+                              className={
+                                log.status === 'sent'
+                                  ? 'text-[#063729]'
+                                  : log.status === 'failed'
+                                  ? 'text-[#B91C1C]'
+                                  : 'text-[#92400E]'
+                              }
+                            >
+                              {log.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-[#666E6A] max-w-xs truncate">
+                            {log.status === 'sent' && log.providerId
+                              ? `ID: ${log.providerId}`
+                              : log.errorMessage || `Attempts: ${log.attempts}`}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-[#666E6A] whitespace-nowrap">
+                            {formatDateShort(log.updatedAt)}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {log.status === 'failed' && (
+                              <button
+                                type="button"
+                                disabled={retryingOrderId === log.orderId}
+                                onClick={() => handleRetryOrderEmail(log)}
+                                className="text-xs font-medium text-[#063729] underline disabled:opacity-45 cursor-pointer"
+                              >
+                                {retryingOrderId === log.orderId ? 'Retrying...' : 'Retry'}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
         {tab === 'settings' && (
           <form onSubmit={handleSaveSettings} className="max-w-xl bg-white border border-[#E4DFD2] rounded-xl p-6 space-y-4 text-sm">
             <div>
@@ -729,6 +1186,15 @@ export function AdminDashboardPage() {
                 value={sPhone}
                 onChange={(e) => setSPhone(e.target.value)}
                 className="w-full px-3.5 py-2.5 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#4B524F] mb-1">Official Store Address</label>
+              <textarea
+                rows={2}
+                value={sAddress}
+                onChange={(e) => setSAddress(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg"
               />
             </div>
             <button

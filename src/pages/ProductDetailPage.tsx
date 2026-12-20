@@ -31,6 +31,7 @@ export function ProductDetailPage() {
     recentlyViewedIds,
     markViewed,
     user,
+    settings,
     showToast,
   } = useStore();
   const t = useT(language);
@@ -273,7 +274,8 @@ export function ProductDetailPage() {
           </div>
 
           <div className="bg-[#F2EEE4] border border-[#E4DFD2] rounded-xl p-5 text-xs text-[#353C39] space-y-2">
-            <p><strong>Delivery:</strong> Free express shipping on orders above ₹499 (₹29 below ₹499).</p>
+            <p><strong>Delivery:</strong> Free express shipping on orders above ₹{settings.freeDeliveryThreshold} (₹{settings.deliveryFee} below ₹{settings.freeDeliveryThreshold}).</p>
+            <p><strong>Dispatch Store:</strong> {settings.storeAddress || '39J3+2H3, Irasaliyapuram St, Ayyapuram, Kadayanallur, Tamil Nadu 627751'} · Phone: <a href={`tel:${settings.supportPhone.replace(/[^+\d]/g, '')}`} className="text-[#063729] font-medium underline tabular-nums">{settings.supportPhone}</a></p>
             <p><strong>Tax Slab:</strong> GST {product.gstRate}% calculated transparently at checkout with downloadable invoice.</p>
             <p><strong>Freshness Promise:</strong> Direct farm-to-dispatch handling with temperature-controlled packaging.</p>
           </div>

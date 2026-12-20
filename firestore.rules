@@ -170,13 +170,30 @@ service cloud.firestore {
 
     function isValidSettings(d) {
       return d.keys().hasAll(['freeDeliveryThreshold', 'deliveryFee', 'updatedAt'])
-        && d.keys().hasOnly(['announcement', 'announcementTa', 'freeDeliveryThreshold', 'deliveryFee', 'supportPhone', 'supportEmail', 'updatedAt'])
+        && d.keys().hasOnly(['announcement', 'announcementTa', 'freeDeliveryThreshold', 'deliveryFee', 'supportPhone', 'supportEmail', 'storeAddress', 'updatedAt'])
         && (!('announcement' in d) || (d.announcement is string && d.announcement.size() <= 180))
         && (!('announcementTa' in d) || (d.announcementTa is string && d.announcementTa.size() <= 240))
         && d.freeDeliveryThreshold is number && d.freeDeliveryThreshold >= 0 && d.freeDeliveryThreshold <= 50000
         && d.deliveryFee is number && d.deliveryFee >= 0 && d.deliveryFee <= 1000
         && (!('supportPhone' in d) || (d.supportPhone is string && d.supportPhone.size() <= 30))
         && (!('supportEmail' in d) || (d.supportEmail is string && d.supportEmail.size() <= 120))
+        && (!('storeAddress' in d) || (d.storeAddress is string && d.storeAddress.size() <= 240))
+        && d.updatedAt == request.time;
+    }
+
+    function isValidNotificationLog(d) {
+      return d.keys().hasAll(['orderId', 'orderNumber', 'userId', 'recipient', 'status', 'channel', 'attempts', 'updatedAt'])
+        && d.keys().hasOnly(['orderId', 'orderNumber', 'userId', 'recipient', 'status', 'channel', 'providerId', 'errorMessage', 'attempts', 'sentAt', 'updatedAt'])
+        && d.orderId is string && d.orderId.size() >= 1 && d.orderId.size() <= 128 && d.orderId.matches('^[a-zA-Z0-9_\\-]+$')
+        && d.orderNumber is string && d.orderNumber.size() >= 1 && d.orderNumber.size() <= 40
+        && d.userId is string && d.userId.size() >= 1 && d.userId.size() <= 128
+        && d.recipient is string && d.recipient.size() >= 1 && d.recipient.size() <= 160
+        && d.status in ['sending', 'sent', 'failed', 'skipped']
+        && d.channel in ['cloud_function', 'server_api']
+        && (!('providerId' in d) || (d.providerId is string && d.providerId.size() <= 120))
+        && (!('errorMessage' in d) || (d.errorMessage is string && d.errorMessage.size() <= 400))
+        && d.attempts is number && d.attempts >= 1 && d.attempts <= 50
+        && (!('sentAt' in d) || d.sentAt is timestamp)
         && d.updatedAt == request.time;
     }
 
@@ -326,6 +343,24 @@ service cloud.firestore {
     match /newsletter/{subId} {
       allow create: if isValidId(subId) && isValidNewsletter(incoming());
       allow get, list, delete: if isAdmin();
+    }
+
+    // Order email notification delivery logs & idempotency tracking
+    match /notificationLogs/{orderId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(orderId)
+        && isSignedIn()
+        && isValidNotificationLog(incoming())
+        && incoming().orderId == orderId
+        && (
+          isAdmin() || (
+            incoming().userId == request.auth.uid
+            && exists(/databases/$(database)/documents/orders/$(orderId))
+            && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid
+          )
+        );
+      allow update: if isValidId(orderId) && isAdmin() && isValidNotificationLog(incoming()) && incoming().orderId == orderId;
+      allow delete: if isValidId(orderId) && isAdmin();
     }
   }
 }

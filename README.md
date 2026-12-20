@@ -24,4 +24,8 @@ Copy `.env.example` to `.env` and populate server-side keys (`GEMINI_API_KEY`, o
 Review and deploy `firestore.rules` before launching broadly. The admin account bootstrapped in the rules matches the configured store owner email (verified via `email_verified == true`) or entries in `/admins/{uid}`.
 
 ## Deployment (Vercel)
-This project includes `vercel.json` for SPA routing and security headers. Configure environment variables in Vercel Project Settings before deploying. For the Express AI/payment API routes in production, deploy the Node server (`npm run start`) or map `/api/*` endpoints to Vercel Serverless Functions.
+This project is configured with `vercel.json`, `.vercelignore`, and Vercel Serverless Functions under `/api/` sharing the same handlers as `server.ts`. Firebase Cloud Functions remain separate under `/functions/` (`firebase.json`).
+
+1. Set server environment variables in **Vercel Project Settings → Environment Variables** (`GEMINI_API_KEY`, `APP_URL`, `ADMIN_EMAIL`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, and optional `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`).
+2. Add your Vercel domain (e.g. `*.vercel.app` and any custom domain) to **Firebase Console → Authentication → Settings → Authorized domains** so Google Sign-In works in production.
+3. Deploy with `vercel` or connect your GitHub repository directly to Vercel (`npm run build` outputs to `dist/`).

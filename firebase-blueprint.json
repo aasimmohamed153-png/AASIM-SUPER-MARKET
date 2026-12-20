@@ -189,9 +189,29 @@
         "deliveryFee": { "type": "number" },
         "supportPhone": { "type": "string", "maxLength": 30 },
         "supportEmail": { "type": "string", "maxLength": 120 },
+        "storeAddress": { "type": "string", "maxLength": 240 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["freeDeliveryThreshold", "deliveryFee", "updatedAt"]
+    },
+    "NotificationLog": {
+      "title": "NotificationLog",
+      "description": "Email delivery audit log and idempotency record per order",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipient": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["sending", "sent", "failed", "skipped"] },
+        "channel": { "type": "string", "enum": ["cloud_function", "server_api"] },
+        "providerId": { "type": "string", "maxLength": 120 },
+        "errorMessage": { "type": "string", "maxLength": 400 },
+        "attempts": { "type": "number" },
+        "sentAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "orderNumber", "userId", "recipient", "status", "channel", "attempts", "updatedAt"]
     }
   },
   "firestore": {
@@ -246,6 +266,10 @@
     "/settings/{docId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
       "description": "Storewide delivery thresholds and announcements"
+    },
+    "/notificationLogs/{orderId}": {
+      "schema": { "$ref": "#/entities/NotificationLog" },
+      "description": "Order email delivery audit logs and duplicate prevention tracking"
     }
   }
 }
