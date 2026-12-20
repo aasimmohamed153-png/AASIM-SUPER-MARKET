@@ -80,7 +80,7 @@ service cloud.firestore {
 
     function isValidOrder(d) {
       return d.keys().hasAll(['orderNumber', 'userId', 'customerName', 'customerPhone', 'addressLine', 'city', 'pincode', 'paymentMethod', 'paymentStatus', 'status', 'subtotal', 'discount', 'gstTotal', 'deliveryFee', 'grandTotal', 'itemCount', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['orderNumber', 'userId', 'customerName', 'customerEmail', 'customerPhone', 'addressLine', 'city', 'pincode', 'paymentMethod', 'paymentStatus', 'status', 'couponCode', 'subtotal', 'discount', 'gstTotal', 'deliveryFee', 'grandTotal', 'itemCount', 'trackingNote', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['orderNumber', 'userId', 'customerName', 'customerEmail', 'customerPhone', 'addressLine', 'city', 'pincode', 'paymentMethod', 'paymentStatus', 'status', 'couponCode', 'subtotal', 'discount', 'gstTotal', 'deliveryFee', 'grandTotal', 'itemCount', 'trackingNote', 'notificationConsent', 'notificationConsentAt', 'createdAt', 'updatedAt'])
         && d.orderNumber is string && d.orderNumber.size() >= 4 && d.orderNumber.size() <= 40
         && d.userId is string && d.userId.size() >= 1 && d.userId.size() <= 128
         && d.customerName is string && d.customerName.size() >= 2 && d.customerName.size() <= 100
@@ -100,6 +100,8 @@ service cloud.firestore {
         && d.grandTotal is number && d.grandTotal >= 0 && d.grandTotal <= 6000000
         && d.itemCount is number && d.itemCount >= 1 && d.itemCount <= 500
         && (!('trackingNote' in d) || (d.trackingNote is string && d.trackingNote.size() <= 240))
+        && (!('notificationConsent' in d) || d.notificationConsent is bool)
+        && (!('notificationConsentAt' in d) || d.notificationConsentAt is timestamp)
         && d.createdAt is timestamp
         && d.updatedAt == request.time;
     }
@@ -195,6 +197,32 @@ service cloud.firestore {
         && (!('errorMessage' in d) || (d.errorMessage is string && d.errorMessage.size() <= 400))
         && d.attempts is number && d.attempts >= 1 && d.attempts <= 50
         && (!('sentAt' in d) || d.sentAt is timestamp)
+        && d.updatedAt == request.time;
+    }
+
+    function isValidSmartNotificationLog(d) {
+      return d.keys().hasAll(['orderId', 'orderNumber', 'userId', 'customerPhone', 'notificationConsent', 'adminSmsStatus', 'voiceCallStatus', 'fallbackSmsStatus', 'testMode', 'updatedAt'])
+        && d.keys().hasOnly(['orderId', 'orderNumber', 'userId', 'customerName', 'customerPhone', 'adminPhone', 'deliveryLocation', 'grandTotal', 'notificationConsent', 'adminSmsStatus', 'adminSmsProviderId', 'adminSmsError', 'voiceCallStatus', 'voiceCallSid', 'voiceCallError', 'fallbackSmsStatus', 'fallbackSmsProviderId', 'fallbackSmsError', 'lastError', 'testMode', 'updatedAt'])
+        && d.orderId is string && d.orderId.size() >= 1 && d.orderId.size() <= 128 && d.orderId.matches('^[a-zA-Z0-9_\\-]+$')
+        && d.orderNumber is string && d.orderNumber.size() >= 1 && d.orderNumber.size() <= 40
+        && d.userId is string && d.userId.size() >= 1 && d.userId.size() <= 128
+        && (!('customerName' in d) || (d.customerName is string && d.customerName.size() <= 100))
+        && d.customerPhone is string && d.customerPhone.size() <= 28
+        && (!('adminPhone' in d) || (d.adminPhone is string && d.adminPhone.size() <= 40))
+        && (!('deliveryLocation' in d) || (d.deliveryLocation is string && d.deliveryLocation.size() <= 120))
+        && (!('grandTotal' in d) || (d.grandTotal is number && d.grandTotal >= 0 && d.grandTotal <= 6000000))
+        && d.notificationConsent is bool
+        && d.adminSmsStatus in ['pending', 'simulated_sent', 'sent', 'failed', 'skipped_duplicate', 'skipped_not_needed', 'skipped_no_consent']
+        && (!('adminSmsProviderId' in d) || (d.adminSmsProviderId is string && d.adminSmsProviderId.size() <= 120))
+        && (!('adminSmsError' in d) || (d.adminSmsError is string && d.adminSmsError.size() <= 400))
+        && d.voiceCallStatus in ['pending', 'simulated_ringing', 'answered', 'no-answer', 'busy', 'rejected', 'failed', 'skipped_duplicate', 'skipped_not_packed_transition', 'skipped_no_consent']
+        && (!('voiceCallSid' in d) || (d.voiceCallSid is string && d.voiceCallSid.size() <= 120))
+        && (!('voiceCallError' in d) || (d.voiceCallError is string && d.voiceCallError.size() <= 400))
+        && d.fallbackSmsStatus in ['pending', 'simulated_sent', 'sent', 'failed', 'skipped_duplicate', 'skipped_not_needed', 'skipped_no_consent']
+        && (!('fallbackSmsProviderId' in d) || (d.fallbackSmsProviderId is string && d.fallbackSmsProviderId.size() <= 120))
+        && (!('fallbackSmsError' in d) || (d.fallbackSmsError is string && d.fallbackSmsError.size() <= 400))
+        && (!('lastError' in d) || (d.lastError is string && d.lastError.size() <= 400))
+        && d.testMode is bool
         && d.updatedAt == request.time;
     }
 
@@ -361,6 +389,24 @@ service cloud.firestore {
           )
         );
       allow update: if isValidId(orderId) && isAdmin() && isValidNotificationLog(incoming()) && incoming().orderId == orderId;
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // ASM Smart Order SMS & Tamil AI voice notification history and idempotency records
+    match /smartNotificationLogs/{orderId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(orderId)
+        && isSignedIn()
+        && isValidSmartNotificationLog(incoming())
+        && incoming().orderId == orderId
+        && (
+          isAdmin() || (
+            incoming().userId == request.auth.uid
+            && exists(/databases/$(database)/documents/orders/$(orderId))
+            && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid
+          )
+        );
+      allow update: if isValidId(orderId) && isAdmin() && isValidSmartNotificationLog(incoming()) && incoming().orderId == orderId;
       allow delete: if isValidId(orderId) && isAdmin();
     }
   }

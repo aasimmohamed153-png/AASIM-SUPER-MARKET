@@ -122,13 +122,13 @@ export function enforceMethod(req: ApiRequest, res: ApiResponse, allowed: string
   return true;
 }
 
-function getHeader(req: ApiRequest, name: string): string | undefined {
+export function getHeader(req: ApiRequest, name: string): string | undefined {
   const val = req.headers[name.toLowerCase()];
   if (Array.isArray(val)) return val[0];
   return typeof val === 'string' ? val : undefined;
 }
 
-async function readJsonBody(req: ApiRequest): Promise<Record<string, unknown>> {
+export async function readJsonBody(req: ApiRequest): Promise<Record<string, unknown>> {
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
     return req.body as Record<string, unknown>;
   }
@@ -181,7 +181,7 @@ function decodeBase64Url(input: string): Buffer {
   return Buffer.from(normalized, 'base64');
 }
 
-async function verifyFirebaseIdToken(
+export async function verifyFirebaseIdToken(
   authHeader: string | undefined
 ): Promise<VerifiedFirebaseToken | null> {
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
@@ -228,7 +228,7 @@ async function verifyFirebaseIdToken(
   }
 }
 
-function isVerifiedAdminToken(token: VerifiedFirebaseToken): boolean {
+export function isVerifiedAdminToken(token: VerifiedFirebaseToken): boolean {
   const target = getNotificationConfig().adminEmail.toLowerCase();
   return (
     token.email_verified === true &&

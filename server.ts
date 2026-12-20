@@ -15,19 +15,46 @@ import {
   handlePincodeCheck,
 } from './server/handlers.js';
 
+import {
+  handleSmartNotificationsClearSimulated,
+  handleSmartNotificationsHistory,
+  handleSmartNotificationsNewOrder,
+  handleSmartNotificationsOrderPacked,
+  handleSmartNotificationsSimulateWebhook,
+  handleSmartNotificationsStatus,
+  handleSmartNotificationsWebhook,
+} from './server/smartNotificationHandlers.js';
+
 dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(
+  express.json({
+    limit: '1mb',
+    verify: (req, _res, buf) => {
+      if (buf && buf.length > 0) {
+        (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+      }
+    },
+  })
+);
 
 // Shared API routes (mirrored 1:1 by Vercel Serverless Functions in /api)
 app.get('/api/health', (req, res) => handleHealth(req, res));
 app.get('/api/notifications/status', (req, res) => handleNotificationsStatus(req, res));
 app.post('/api/notifications/new-order', (req, res) => handleNotificationsNewOrder(req, res));
 app.post('/api/notifications/test', (req, res) => handleNotificationsTest(req, res));
+app.get('/api/smart-notifications/status', (req, res) => handleSmartNotificationsStatus(req, res));
+app.get('/api/smart-notifications/history', (req, res) => handleSmartNotificationsHistory(req, res));
+app.post('/api/smart-notifications/new-order', (req, res) => handleSmartNotificationsNewOrder(req, res));
+app.post('/api/smart-notifications/order-packed', (req, res) => handleSmartNotificationsOrderPacked(req, res));
+app.post('/api/smart-notifications/webhook', (req, res) => handleSmartNotificationsWebhook(req, res));
+app.post('/api/smart-notifications/simulate-webhook', (req, res) => handleSmartNotificationsSimulateWebhook(req, res));
+app.delete('/api/smart-notifications/clear-simulated', (req, res) => handleSmartNotificationsClearSimulated(req, res));
+app.post('/api/smart-notifications/clear-simulated', (req, res) => handleSmartNotificationsClearSimulated(req, res));
 app.post('/api/pincode/check', (req, res) => handlePincodeCheck(req, res));
 app.post('/api/ai/search', (req, res) => handleAiSearch(req, res));
 app.post('/api/ai/assistant', (req, res) => handleAiAssistant(req, res));

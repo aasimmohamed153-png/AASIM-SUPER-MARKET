@@ -27,6 +27,7 @@ const checkoutSchema = z.object({
   addressLine: z.string().trim().min(5, 'Enter complete street address').max(240),
   city: z.string().trim().min(2, 'Enter city').max(80),
   pincode: z.string().regex(/^[0-9]{6}$/, 'Enter valid 6-digit pincode'),
+  notificationConsent: z.boolean().optional(),
 });
 
 type CheckoutForm = z.infer<typeof checkoutSchema>;
@@ -78,6 +79,7 @@ export function CheckoutPage() {
       addressLine: '',
       city: 'Chennai',
       pincode: '600020',
+      notificationConsent: false,
     },
   });
 
@@ -197,6 +199,8 @@ export function CheckoutPage() {
         grandTotal: totals.grandTotal,
         itemCount: totals.itemCount,
         trackingNote: 'Awaiting dispatch preparation',
+        notificationConsent: Boolean(values.notificationConsent),
+        ...(values.notificationConsent ? { notificationConsentAt: serverTimestamp() } : {}),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -313,6 +317,66 @@ export function CheckoutPage() {
           });
         } catch {
           // Non-blocking: Cloud Function may have already created the idempotency log.
+        }
+
+        // Fire Smart Order Admin SMS alert in Safe Test Mode (never blocks or cancels order).
+        try {
+          const idToken = await user.getIdToken();
+          const smsRes = await fetch('/api/smart-notifications/new-order', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({
+              orderId,
+              orderNumber,
+              userId: user.uid,
+              customerName: values.customerName,
+              customerPhone: values.customerPhone,
+              city: values.city,
+              pincode: values.pincode,
+              grandTotal: totalsSnapshot.grandTotal,
+              notificationConsent: Boolean(values.notificationConsent),
+            }),
+          });
+          const smsData = (await smsRes.json()) as {
+            status?: string;
+            testMode?: boolean;
+            record?: {
+              customerPhone?: string;
+              adminPhone?: string;
+              deliveryLocation?: string;
+              adminSmsStatus?: string;
+              adminSmsProviderId?: string;
+              adminSmsError?: string;
+              voiceCallStatus?: string;
+              fallbackSmsStatus?: string;
+              lastError?: string;
+            };
+          };
+          const rec = smsData.record;
+          await setDoc(doc(db, 'smartNotificationLogs', orderId), {
+            orderId,
+            orderNumber,
+            userId: user.uid,
+            customerName: values.customerName.slice(0, 100),
+            customerPhone: String(rec?.customerPhone || values.customerPhone).slice(0, 28),
+            adminPhone: String(rec?.adminPhone || '+919000000000 (TEST)').slice(0, 40),
+            deliveryLocation: String(rec?.deliveryLocation || `${values.city} - ${values.pincode}`).slice(0, 120),
+            grandTotal: totalsSnapshot.grandTotal,
+            notificationConsent: Boolean(values.notificationConsent),
+            adminSmsStatus: rec?.adminSmsStatus || (smsRes.ok ? 'simulated_sent' : 'failed'),
+            ...(rec?.adminSmsProviderId ? { adminSmsProviderId: rec.adminSmsProviderId.slice(0, 120) } : {}),
+            ...(rec?.adminSmsError ? { adminSmsError: rec.adminSmsError.slice(0, 400) } : {}),
+            voiceCallStatus: rec?.voiceCallStatus || 'pending',
+            fallbackSmsStatus: rec?.fallbackSmsStatus || 'pending',
+            ...(rec?.lastError ? { lastError: rec.lastError.slice(0, 400) } : {}),
+            testMode: Boolean(smsData.testMode ?? true),
+            updatedAt: serverTimestamp(),
+          });
+        } catch {
+          // Non-blocking: order confirmation remains unaffected if smart notification server is offline.
         }
       })();
     } catch (error) {
@@ -506,6 +570,19 @@ export function CheckoutPage() {
                 </span>
               </div>
             )}
+
+            <label className="flex items-start gap-2.5 pt-2 border-t border-[#EFEAE0] cursor-pointer">
+              <input
+                type="checkbox"
+                {...register('notificationConsent')}
+                className="mt-0.5 h-4 w-4 accent-[#063729] rounded shrink-0"
+              />
+              <span className="text-xs text-[#4B524F] leading-relaxed">
+                {language === 'ta'
+                  ? 'எனது ஆர்டர் தொடர்பான SMS மற்றும் தமிழ் குரல் அழைப்பு அறிவிப்புகளை AASIM SUPER MARKET-இலிருந்து பெற சம்மதிக்கிறேன். (எப்போது வேண்டுமானாலும் நிறுத்தலாம்.)'
+                  : 'I consent to receive transactional order SMS and an automated Tamil voice call when my order is packed from AASIM SUPER MARKET. You can opt out anytime.'}
+              </span>
+            </label>
           </div>
 
           {/* Payment Method */}

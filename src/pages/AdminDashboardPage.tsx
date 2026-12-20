@@ -15,6 +15,7 @@ import {
   AlertCircle,
   ArrowLeft,
   BarChart3,
+  BellRing,
   CheckCircle2,
   Database,
   Download,
@@ -50,13 +51,14 @@ import {
   type ProductImageValue,
 } from '../components/ProductImageManager';
 import { ResilientImage } from '../components/ResilientImage';
+import { SmartNotificationHistoryPanel } from '../components/SmartNotificationHistoryPanel';
 import { useStore } from '../context/StoreContext';
 import { ADMIN_EMAIL, OperationType, db, handleFirestoreError, isEmbeddedIframe } from '../lib/firebase';
 import { downloadCSV, formatDateShort, formatINR, sanitizeId } from '../lib/format';
 import { deleteStorageImageSafe, validateImageUrl } from '../lib/productImages';
 import { Order, OrderStatus, Product } from '../types/store';
 
-type AdminTab = 'overview' | 'orders' | 'inventory' | 'customers' | 'notifications' | 'settings';
+type AdminTab = 'overview' | 'orders' | 'inventory' | 'customers' | 'notifications' | 'smart_notifications' | 'settings';
 
 interface NotificationLogEntry {
   id: string;
@@ -191,6 +193,7 @@ export function AdminDashboardPage() {
                 grandTotal: Number(data.grandTotal ?? 0),
                 itemCount: Number(data.itemCount ?? 0),
                 trackingNote: data.trackingNote ? String(data.trackingNote) : undefined,
+                notificationConsent: Boolean(data.notificationConsent),
                 createdAt: cAt?.toDate ? cAt.toDate() : null,
                 updatedAt: uAt?.toDate ? uAt.toDate() : null,
               };
@@ -325,9 +328,13 @@ export function AdminDashboardPage() {
         grandTotal: order.grandTotal,
         itemCount: order.itemCount,
         trackingNote: `Updated to ${nextStatus.replace(/_/g, ' ')}`,
+        ...(typeof order.notificationConsent === 'boolean'
+          ? { notificationConsent: order.notificationConsent }
+          : {}),
         createdAt: order.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      const previousStatus = order.status;
       setOrders((prev) =>
         prev.map((o) =>
           o.id === order.id
@@ -336,6 +343,73 @@ export function AdminDashboardPage() {
         )
       );
       showToast(`Order ${order.orderNumber} updated to ${nextStatus}`);
+
+      // Trigger Safe Test Mode Tamil AI Voice Call ONLY on transition into "packed"
+      if (user && previousStatus !== 'packed' && nextStatus === 'packed') {
+        void (async () => {
+          try {
+            const idToken = await user.getIdToken();
+            const voiceRes = await fetch('/api/smart-notifications/order-packed', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${idToken}`,
+              },
+              body: JSON.stringify({
+                orderId: order.id,
+                orderNumber: order.orderNumber,
+                userId: order.userId,
+                customerName: order.customerName,
+                customerPhone: order.customerPhone,
+                previousStatus,
+                nextStatus,
+                city: order.city,
+                pincode: order.pincode,
+                grandTotal: order.grandTotal,
+                notificationConsent: Boolean(order.notificationConsent),
+              }),
+            });
+            const voiceData = (await voiceRes.json()) as {
+              status?: string;
+              duplicate?: boolean;
+              testMode?: boolean;
+              record?: Record<string, unknown>;
+            };
+            const rec = voiceData.record;
+            if (rec) {
+              await setDoc(doc(db, 'smartNotificationLogs', order.id), {
+                orderId: order.id,
+                orderNumber: order.orderNumber,
+                userId: order.userId,
+                customerName: order.customerName.slice(0, 100),
+                customerPhone: String(rec.customerPhone || order.customerPhone).slice(0, 28),
+                adminPhone: String(rec.adminPhone || '+919000000000 (TEST)').slice(0, 40),
+                deliveryLocation: String(rec.deliveryLocation || `${order.city} - ${order.pincode}`).slice(0, 120),
+                grandTotal: order.grandTotal,
+                notificationConsent: Boolean(order.notificationConsent),
+                adminSmsStatus: String(rec.adminSmsStatus || 'pending'),
+                ...(rec.adminSmsProviderId ? { adminSmsProviderId: String(rec.adminSmsProviderId).slice(0, 120) } : {}),
+                voiceCallStatus: String(rec.voiceCallStatus || 'pending'),
+                ...(rec.voiceCallSid ? { voiceCallSid: String(rec.voiceCallSid).slice(0, 120) } : {}),
+                ...(rec.voiceCallError ? { voiceCallError: String(rec.voiceCallError).slice(0, 400) } : {}),
+                fallbackSmsStatus: String(rec.fallbackSmsStatus || 'pending'),
+                ...(rec.lastError ? { lastError: String(rec.lastError).slice(0, 400) } : {}),
+                testMode: Boolean(voiceData.testMode ?? true),
+                updatedAt: serverTimestamp(),
+              });
+            }
+            if (!voiceData.duplicate) {
+              showToast(
+                voiceData.status === 'skipped_no_consent'
+                  ? `Order ${order.orderNumber} packed (voice call skipped: no customer consent)`
+                  : `Order ${order.orderNumber} packed · Safe Test Mode Tamil call: ${voiceData.status}`
+              );
+            }
+          } catch {
+            // Non-blocking: order status update stays saved in Firestore.
+          }
+        })();
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
     }
@@ -787,6 +861,7 @@ export function AdminDashboardPage() {
                 { id: 'inventory', label: 'Inventory', icon: Package },
                 { id: 'customers', label: 'Customers', icon: Users },
                 { id: 'notifications', label: 'Email Alerts', icon: Mail },
+                { id: 'smart_notifications', label: 'Notification History', icon: BellRing },
                 { id: 'settings', label: 'Settings', icon: Settings },
               ] as const
             ).map((item) => {
@@ -1474,6 +1549,10 @@ firebase deploy --only functions`}
               </div>
             </div>
           </div>
+        )}
+
+        {tab === 'smart_notifications' && user && (
+          <SmartNotificationHistoryPanel user={user} showToast={showToast} />
         )}
 
         {tab === 'settings' && (

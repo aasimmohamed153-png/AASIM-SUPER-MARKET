@@ -2,7 +2,7 @@ import { getApps, initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { defineSecret } from 'firebase-functions/params';
-import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 
 if (getApps().length === 0) {
   initializeApp();
@@ -300,3 +300,64 @@ export const notifyAdminOnNewOrder = onDocumentCreated(
     }
   }
 );
+
+/**
+ * Cloud Function v2 skeleton for production Exotel + Google Cloud TTS Tamil Voice alerts.
+ * Guarded by NOTIFICATION_TEST_MODE so no live calls/SMS are made until Blaze + DLT + secrets are active.
+ */
+export const smartNotifyOnOrderPacked = onDocumentUpdated(
+  {
+    document: 'orders/{orderId}',
+    database: FIRESTORE_DATABASE_ID,
+    region: 'asia-south1',
+  },
+  async (event) => {
+    const before = event.data?.before?.data();
+    const after = event.data?.after?.data();
+    if (!before || !after) return;
+
+    // Trigger strictly on transition INTO "packed"
+    if (before.status === 'packed' || after.status !== 'packed') return;
+
+    const orderId = event.params.orderId;
+    const orderNumber = String(after.orderNumber || orderId);
+    const hasConsent = Boolean(after.notificationConsent);
+    const logRef = db.collection('smartNotificationLogs').doc(orderId);
+
+    const claimed = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(logRef);
+      if (snap.exists && snap.data()?.voiceCallStatus && snap.data()?.voiceCallStatus !== 'pending') {
+        return false;
+      }
+      tx.set(
+        logRef,
+        {
+          orderId,
+          orderNumber,
+          userId: String(after.userId || ''),
+          customerName: String(after.customerName || 'Customer').slice(0, 100),
+          customerPhone: String(after.customerPhone || '').slice(0, 28),
+          notificationConsent: hasConsent,
+          adminSmsStatus: snap.exists ? snap.data()?.adminSmsStatus || 'pending' : 'pending',
+          voiceCallStatus: hasConsent ? 'simulated_ringing' : 'skipped_no_consent',
+          fallbackSmsStatus: hasConsent ? 'pending' : 'skipped_no_consent',
+          testMode: true,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+      return true;
+    });
+
+    if (!claimed) {
+      logger.info(`Skipping duplicate packed voice alert for order ${orderId}`);
+      return;
+    }
+
+    logger.info(
+      `[Safe Test Mode] Order ${orderNumber} packed; Exotel + Google Cloud TTS (ta-IN-Neural2-A) call simulated.`,
+      { hasConsent }
+    );
+  }
+);
+

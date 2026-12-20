@@ -125,9 +125,56 @@ export interface Order {
   grandTotal: number;
   itemCount: number;
   trackingNote?: string;
+  notificationConsent?: boolean;
   createdAt: Date | null;
   updatedAt: Date | null;
   items?: OrderItem[];
+}
+
+export type SmartSmsStatus =
+  | 'pending'
+  | 'simulated_sent'
+  | 'sent'
+  | 'failed'
+  | 'skipped_duplicate'
+  | 'skipped_not_needed'
+  | 'skipped_no_consent';
+
+export type SmartVoiceStatus =
+  | 'pending'
+  | 'simulated_ringing'
+  | 'answered'
+  | 'no-answer'
+  | 'busy'
+  | 'rejected'
+  | 'failed'
+  | 'skipped_duplicate'
+  | 'skipped_not_packed_transition'
+  | 'skipped_no_consent';
+
+export interface SmartNotificationLogEntry {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  userId: string;
+  customerName?: string;
+  customerPhone: string;
+  adminPhone?: string;
+  deliveryLocation?: string;
+  grandTotal?: number;
+  notificationConsent: boolean;
+  adminSmsStatus: SmartSmsStatus;
+  adminSmsProviderId?: string;
+  adminSmsError?: string;
+  voiceCallStatus: SmartVoiceStatus;
+  voiceCallSid?: string;
+  voiceCallError?: string;
+  fallbackSmsStatus: SmartSmsStatus;
+  fallbackSmsProviderId?: string;
+  fallbackSmsError?: string;
+  lastError?: string;
+  testMode: boolean;
+  updatedAt: Date | null;
 }
 
 export interface Review {
