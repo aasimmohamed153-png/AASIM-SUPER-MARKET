@@ -3,11 +3,31 @@
   "outputDirectory": "dist",
   "framework": "vite",
   "functions": {
-    "api/**/*.ts": {
+    "api/*.ts": {
       "maxDuration": 30
     }
   },
   "rewrites": [
+    {
+      "source": "/api/ai/:action",
+      "destination": "/api/ai?action=:action"
+    },
+    {
+      "source": "/api/notifications/:action",
+      "destination": "/api/notifications?action=:action"
+    },
+    {
+      "source": "/api/payments/:action",
+      "destination": "/api/payments?action=:action"
+    },
+    {
+      "source": "/api/pincode/:action",
+      "destination": "/api/pincode?action=:action"
+    },
+    {
+      "source": "/api/smart-notifications/:action",
+      "destination": "/api/smart-notifications?action=:action"
+    },
     {
       "source": "/((?!api/|assets/|src/assets/|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|sw\\.js|registerSW\\.js|workbox-.*\\.js|pwa-.*\\.png|apple-touch-icon\\.png|favicon-32x32\\.png|asm-logo-mark\\.png).*)",
       "destination": "/index.html"

@@ -122,6 +122,35 @@ export function enforceMethod(req: ApiRequest, res: ApiResponse, allowed: string
   return true;
 }
 
+export function resolveApiAction(req: ApiRequest, basePrefix: string): string {
+  const queryObj =
+    req.query && typeof req.query === 'object' ? (req.query as Record<string, unknown>) : null;
+  const queryAction = queryObj?.action;
+  if (typeof queryAction === 'string' && queryAction.trim()) {
+    return queryAction.trim().toLowerCase();
+  }
+  if (Array.isArray(queryAction) && typeof queryAction[0] === 'string' && queryAction[0].trim()) {
+    return queryAction[0].trim().toLowerCase();
+  }
+  try {
+    const parsed = new URL(req.url || '/', 'http://localhost');
+    const urlAction = parsed.searchParams.get('action');
+    if (urlAction && urlAction.trim()) {
+      return urlAction.trim().toLowerCase();
+    }
+    const normalizedBase = basePrefix.replace(/\/+$/, '');
+    if (parsed.pathname.startsWith(`${normalizedBase}/`)) {
+      return parsed.pathname
+        .slice(normalizedBase.length + 1)
+        .replace(/\/+$/, '')
+        .toLowerCase();
+    }
+  } catch {
+    // ignore malformed URL
+  }
+  return '';
+}
+
 export function getHeader(req: ApiRequest, name: string): string | undefined {
   const val = req.headers[name.toLowerCase()];
   if (Array.isArray(val)) return val[0];
