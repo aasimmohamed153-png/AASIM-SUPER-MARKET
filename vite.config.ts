@@ -32,7 +32,8 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         manifestFilename: 'manifest.webmanifest',
         includeAssets: [
-          'icon.svg',
+          'asm-logo-mark.png',
+          'favicon-32x32.png',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
@@ -78,7 +79,7 @@ export default defineConfig(() => {
           clientsClaim: true,
           skipWaiting: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest}'],
-          globIgnores: ['**/robots.txt', '**/sitemap.xml', '**/sw.js', '**/workbox-*.js'],
+          globIgnores: ['**/robots.txt', '**/sitemap.xml', '**/sw.js', '**/workbox-*.js', '**/assets/aistudio/**'],
           maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [

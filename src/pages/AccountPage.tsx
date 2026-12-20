@@ -11,6 +11,7 @@ import {
 import { LogOut, MapPin, Trash2, User as UserIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { BrandMark } from '../components/BrandMark';
 import { ProductCard } from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
 import { db } from '../lib/firebase';
@@ -161,8 +162,9 @@ export function AccountPage() {
     return (
       <div className="max-w-[460px] mx-auto px-4 sm:px-6 py-16">
         <div className="bg-white border border-[#E4DFD2] rounded-2xl p-8 space-y-6">
-          <div className="text-center">
-            <p className="text-xs font-medium text-[#9E7E3E] mb-1">AASIM SUPER MARKET</p>
+          <div className="text-center space-y-1.5">
+            <BrandMark className="w-12 h-12 mx-auto mb-2" />
+            <p className="text-xs font-medium text-[#9E7E3E]">AASIM SUPER MARKET</p>
             <h1 className="font-display text-2xl font-semibold text-[#063729]">Customer Account</h1>
             <p className="text-xs text-[#4B524F] mt-1">
               Sign in for order tracking, saved addresses, and Emerald Gold benefits.

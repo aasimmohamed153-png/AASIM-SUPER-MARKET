@@ -1,9 +1,8 @@
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { motion } from 'framer-motion';
-import { ArrowRight, MessageSquare } from 'lucide-react';
+import { ArrowRight, DoorOpen, MessageSquare, Play } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { HeroShowcase3D } from '../components/HeroShowcase3D';
 import { ProductCard } from '../components/ProductCard';
 import { ResilientImage } from '../components/ResilientImage';
 import { useStore } from '../context/StoreContext';
@@ -49,7 +48,7 @@ export function HomePage() {
 
   return (
     <div className="bg-[#FAF8F3]">
-      {/* 1. Hero Split: Editorial Copy Left + Interactive 3D Showcase Right */}
+      {/* 1. Hero Split: Editorial Copy Left + Curated Visual Right */}
       <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-8 pb-16 lg:pt-12 lg:pb-20">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
           <motion.div
@@ -84,6 +83,20 @@ export function HomePage() {
                 <MessageSquare className="w-4 h-4 text-[#9E7E3E]" />
                 {t.askConcierge}
               </button>
+              <Link
+                to="/virtual-store"
+                className="inline-flex items-center gap-2 px-5 py-3 bg-[#F2EEE4] border border-[#C6A25E] text-[#063729] text-sm font-medium rounded-lg hover:bg-[#EAE3D2] transition-colors whitespace-nowrap"
+              >
+                <DoorOpen className="w-4 h-4 text-[#063729]" />
+                {language === 'ta' ? '3D மெய்நிகர் கடை' : '3D Virtual Store'}
+              </Link>
+              <Link
+                to="/virtual-store?mode=video"
+                className="inline-flex items-center gap-2 px-5 py-3 bg-white border border-[#D8D1C2] text-[#063729] text-sm font-medium rounded-lg hover:border-[#C6A25E] transition-colors whitespace-nowrap"
+              >
+                <Play className="w-3.5 h-3.5 text-[#9E7E3E]" />
+                {language === 'ta' ? 'கடை காணொளி' : 'Store Video'}
+              </Link>
             </div>
 
             <div className="pt-6 border-t border-[#E4DFD2] grid grid-cols-3 gap-4 max-w-lg">
@@ -107,7 +120,32 @@ export function HomePage() {
           </motion.div>
 
           <div className="lg:col-span-6">
-            <HeroShowcase3D />
+            <div className="relative h-full min-h-[340px] sm:min-h-[420px] rounded-2xl overflow-hidden border border-[#E4DFD2] bg-[#063729] shadow-lg">
+              <ResilientImage
+                src={MEDIA.hero}
+                alt="AASIM SUPER MARKET curated fresh groceries"
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#063729]/95 via-[#063729]/70 to-transparent p-5 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#C6A25E]">
+                    {language === 'ta' ? 'கடையநல்லூர் கடை' : 'Kadayanallur Flagship'}
+                  </p>
+                  <p className="font-display text-lg font-semibold text-[#FAF8F3] leading-snug">
+                    {language === 'ta'
+                      ? 'எங்கள் 3D கடை & உண்மையான காணொளியை பாருங்கள்'
+                      : 'Explore our new Virtual Store & real video tour'}
+                  </p>
+                </div>
+                <Link
+                  to="/virtual-store"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#C6A25E] text-[#063729] text-xs font-semibold hover:bg-[#D5B474] whitespace-nowrap shrink-0"
+                >
+                  <DoorOpen className="w-3.5 h-3.5" />
+                  <span>{language === 'ta' ? 'உள்ளே செல்ல' : 'Enter Store'}</span>
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </section>

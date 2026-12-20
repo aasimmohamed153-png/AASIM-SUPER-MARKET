@@ -25,7 +25,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const isAdminRoute = location.pathname.startsWith('/admin');
-  if (isAdminRoute) {
+  const isVirtualStoreRoute = location.pathname.startsWith('/virtual-store');
+  if (isAdminRoute || isVirtualStoreRoute) {
     return (
       <div className="min-h-screen bg-[#FAF8F3] text-[#161918]">
         {children}
@@ -97,7 +98,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Single-line Brand Wordmark */}
           <Link to="/" className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-            <BrandMark className="w-7 h-7 shrink-0" />
+            <BrandMark className="w-9 h-9 shrink-0" />
             <span className="font-display text-base sm:text-lg font-semibold tracking-tight text-[#063729]">
               AASIM SUPER MARKET
             </span>
@@ -153,6 +154,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Link to="/orders" onClick={() => setMobileMenuOpen(false)} className="py-2">{t.navOrders}</Link>
             <Link to="/account" onClick={() => setMobileMenuOpen(false)} className="py-2">{t.navAccount}</Link>
             <Link to="/contact" onClick={() => setMobileMenuOpen(false)} className="py-2">Contact & Store Address</Link>
+            <Link to="/virtual-store" onClick={() => setMobileMenuOpen(false)} className="py-2 text-[#063729] font-semibold">3D Virtual Store & Video Tour</Link>
             <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="py-2">{t.navAdmin}</Link>
             <button
               type="button"
@@ -176,7 +178,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-16 grid grid-cols-1 md:grid-cols-4 gap-10">
           <div className="md:col-span-1 space-y-4">
             <div className="flex items-center gap-2.5">
-              <BrandMark className="w-7 h-7" />
+              <BrandMark className="w-9 h-9" />
               <span className="font-display text-base font-semibold tracking-tight text-white">
                 AASIM SUPER MARKET
               </span>
@@ -208,6 +210,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 </button>
               </li>
               <li><Link to="/cart" className="hover:text-[#C6A25E]">Shopping Bag & Coupons</Link></li>
+              <li><Link to="/virtual-store" className="hover:text-[#C6A25E]">3D Virtual Store</Link></li>
               <li><Link to="/contact" className="hover:text-[#C6A25E]">Contact & Store Address</Link></li>
             </ul>
           </div>

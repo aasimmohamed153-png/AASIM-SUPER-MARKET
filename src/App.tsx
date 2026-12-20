@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AIConciergeDrawer } from './components/AIConciergeDrawer';
 import { CartDrawer } from './components/CartDrawer';
@@ -14,6 +15,8 @@ import { OrdersPage } from './pages/OrdersPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { ShopPage } from './pages/ShopPage';
 
+const VirtualStorePage = lazy(() => import('./pages/VirtualStorePage'));
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -29,6 +32,20 @@ export default function App() {
               <Route path="/orders" element={<OrdersPage />} />
               <Route path="/account" element={<AccountPage />} />
               <Route path="/contact" element={<ContactPage />} />
+              <Route
+                path="/virtual-store"
+                element={
+                  <Suspense
+                    fallback={
+                      <div className="fixed inset-0 z-40 bg-[#063729] text-[#FAF8F3] flex items-center justify-center text-sm">
+                        Loading Virtual Store...
+                      </div>
+                    }
+                  >
+                    <VirtualStorePage />
+                  </Suspense>
+                }
+              />
               <Route path="/admin" element={<AdminDashboardPage />} />
               <Route path="*" element={<HomePage />} />
             </Routes>
