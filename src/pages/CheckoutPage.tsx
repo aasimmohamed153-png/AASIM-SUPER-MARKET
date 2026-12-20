@@ -57,6 +57,7 @@ export function CheckoutPage() {
     message?: string;
   } | null>(null);
   const [gatewayNotice, setGatewayNotice] = useState<string | null>(null);
+  const [orderError, setOrderError] = useState<string | null>(null);
   const [placing, setPlacing] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<{
     orderNumber: string;
@@ -141,6 +142,7 @@ export function CheckoutPage() {
 
   const onSubmit = async (values: CheckoutForm) => {
     setGatewayNotice(null);
+    setOrderError(null);
     if (!user) {
       showToast('Please sign in with Google to place your order.');
       return;
@@ -176,48 +178,55 @@ export function CheckoutPage() {
     try {
       const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const orderNumber = `ASM-${String(Date.now()).slice(-6)}`;
-      const batch = writeBatch(db);
-
-      const orderRef = doc(db, 'orders', orderId);
-      batch.set(orderRef, {
-        orderNumber,
-        userId: user.uid,
-        customerName: values.customerName,
-        customerEmail: user.email || '',
-        customerPhone: values.customerPhone,
-        addressLine: values.addressLine,
-        city: values.city,
-        pincode: values.pincode,
-        paymentMethod: 'cod',
-        paymentStatus: 'pending',
-        status: 'placed',
-        ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
-        subtotal: totals.subtotal,
-        discount: totals.discount,
-        gstTotal: totals.gstTotal,
-        deliveryFee: totals.deliveryFee,
-        grandTotal: totals.grandTotal,
-        itemCount: totals.itemCount,
-        trackingNote: 'Awaiting dispatch preparation',
-        notificationConsent: Boolean(values.notificationConsent),
-        ...(values.notificationConsent ? { notificationConsentAt: serverTimestamp() } : {}),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-
-      cart.forEach((item, idx) => {
-        const itemRef = doc(db, 'orders', orderId, 'items', `item_${idx + 1}`);
-        batch.set(itemRef, {
-          productId: item.productId,
-          name: item.name.slice(0, 140),
-          variant: item.variant.slice(0, 60),
-          ...(item.imageUrl ? { imageUrl: item.imageUrl.slice(0, 1000) } : {}),
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          gstRate: item.gstRate,
-          lineTotal: item.unitPrice * item.quantity,
+      const commitOrderBatch = async (includeConsentFields: boolean) => {
+        const batch = writeBatch(db);
+        const orderRef = doc(db, 'orders', orderId);
+        batch.set(orderRef, {
+          orderNumber,
+          userId: user.uid,
+          customerName: values.customerName,
+          customerEmail: user.email || '',
+          customerPhone: values.customerPhone,
+          addressLine: values.addressLine,
+          city: values.city,
+          pincode: values.pincode,
+          paymentMethod: 'cod',
+          paymentStatus: 'pending',
+          status: 'placed',
+          ...(appliedCoupon ? { couponCode: appliedCoupon.code } : {}),
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          gstTotal: totals.gstTotal,
+          deliveryFee: totals.deliveryFee,
+          grandTotal: totals.grandTotal,
+          itemCount: totals.itemCount,
+          trackingNote: 'Awaiting dispatch preparation',
+          ...(includeConsentFields
+            ? {
+                notificationConsent: Boolean(values.notificationConsent),
+                ...(values.notificationConsent ? { notificationConsentAt: serverTimestamp() } : {}),
+              }
+            : {}),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
         });
-      });
+
+        cart.forEach((item, idx) => {
+          const itemRef = doc(db, 'orders', orderId, 'items', `item_${idx + 1}`);
+          batch.set(itemRef, {
+            productId: item.productId,
+            name: item.name.slice(0, 140),
+            variant: item.variant.slice(0, 60),
+            ...(item.imageUrl ? { imageUrl: item.imageUrl.slice(0, 1000) } : {}),
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            gstRate: item.gstRate,
+            lineTotal: item.unitPrice * item.quantity,
+          });
+        });
+
+        await batch.commit();
+      };
 
       const orderItemsSnapshot = cart.map((item) => ({
         name: item.name.slice(0, 140),
@@ -231,7 +240,26 @@ export function CheckoutPage() {
       const couponCodeSnapshot = appliedCoupon?.code;
       const orderDateIso = new Date().toISOString();
 
-      await batch.commit();
+      try {
+        await commitOrderBatch(true);
+      } catch (commitErr) {
+        const errCode =
+          typeof commitErr === 'object' && commitErr !== null && 'code' in commitErr
+            ? String((commitErr as { code?: unknown }).code || '')
+            : '';
+        const errMsg = commitErr instanceof Error ? commitErr.message : String(commitErr);
+        const isPermDenied =
+          errCode === 'permission-denied' ||
+          /permission[-_ ]denied|missing or insufficient permissions/i.test(errMsg);
+        if (isPermDenied) {
+          console.warn(
+            '[Checkout] Initial order write denied by Firestore rules; retrying without optional notificationConsent fields. Deploy updated firestore.rules to persist consent directly on orders.'
+          );
+          await commitOrderBatch(false);
+        } else {
+          throw commitErr;
+        }
+      }
 
       // Order is now safely committed in Firestore; confirm immediately to the customer.
       setConfirmedOrder({
@@ -380,7 +408,18 @@ export function CheckoutPage() {
         }
       })();
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'orders');
+      const rawMessage = error instanceof Error ? error.message : 'Unable to place your order right now.';
+      try {
+        handleFirestoreError(error, OperationType.WRITE, 'orders');
+      } catch {
+        const friendlyMessage = /quota exceeded/i.test(rawMessage)
+          ? 'Daily order database limit reached. Please retry shortly or call our store to place your order.'
+          : /permission[-_ ]denied|missing or insufficient permissions/i.test(rawMessage)
+          ? 'Unable to save your order due to a store database permission error. Please sign out and sign in again, or contact store support.'
+          : `Unable to place your order: ${rawMessage}`;
+        setOrderError(friendlyMessage);
+        showToast('Order could not be placed. Please check the message below.');
+      }
     } finally {
       setPlacing(false);
     }
@@ -677,6 +716,15 @@ export function CheckoutPage() {
                 <dd className="tabular-nums">{formatINR(totals.grandTotal)}</dd>
               </div>
             </dl>
+
+            {orderError && (
+              <p
+                role="alert"
+                className="text-xs text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3.5 py-2.5 leading-relaxed"
+              >
+                {orderError}
+              </p>
+            )}
 
             <button
               type="submit"

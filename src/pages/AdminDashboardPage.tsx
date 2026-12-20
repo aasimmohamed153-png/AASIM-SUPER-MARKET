@@ -193,7 +193,10 @@ export function AdminDashboardPage() {
                 grandTotal: Number(data.grandTotal ?? 0),
                 itemCount: Number(data.itemCount ?? 0),
                 trackingNote: data.trackingNote ? String(data.trackingNote) : undefined,
-                notificationConsent: Boolean(data.notificationConsent),
+                notificationConsent:
+                  typeof data.notificationConsent === 'boolean'
+                    ? data.notificationConsent
+                    : undefined,
                 createdAt: cAt?.toDate ? cAt.toDate() : null,
                 updatedAt: uAt?.toDate ? uAt.toDate() : null,
               };
@@ -309,7 +312,7 @@ export function AdminDashboardPage() {
 
   const handleUpdateOrderStatus = async (order: Order, nextStatus: OrderStatus) => {
     try {
-      await updateDoc(doc(db, 'orders', order.id), {
+      const buildStatusPayload = (includeConsent: boolean) => ({
         orderNumber: order.orderNumber,
         userId: order.userId,
         customerName: order.customerName,
@@ -328,12 +331,32 @@ export function AdminDashboardPage() {
         grandTotal: order.grandTotal,
         itemCount: order.itemCount,
         trackingNote: `Updated to ${nextStatus.replace(/_/g, ' ')}`,
-        ...(typeof order.notificationConsent === 'boolean'
+        ...(includeConsent && typeof order.notificationConsent === 'boolean'
           ? { notificationConsent: order.notificationConsent }
           : {}),
         createdAt: order.createdAt || serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      try {
+        await updateDoc(doc(db, 'orders', order.id), buildStatusPayload(true));
+      } catch (updateErr) {
+        const errCode =
+          typeof updateErr === 'object' && updateErr !== null && 'code' in updateErr
+            ? String((updateErr as { code?: unknown }).code || '')
+            : '';
+        const errMsg = updateErr instanceof Error ? updateErr.message : String(updateErr);
+        const isPermDenied =
+          errCode === 'permission-denied' ||
+          /permission[-_ ]denied|missing or insufficient permissions/i.test(errMsg);
+        if (isPermDenied && typeof order.notificationConsent === 'boolean') {
+          console.warn(
+            '[AdminOrders] Retrying order status update without notificationConsent; deploy firestore.rules to persist consent updates.'
+          );
+          await updateDoc(doc(db, 'orders', order.id), buildStatusPayload(false));
+        } else {
+          throw updateErr;
+        }
+      }
       const previousStatus = order.status;
       setOrders((prev) =>
         prev.map((o) =>
@@ -411,7 +434,15 @@ export function AdminDashboardPage() {
         })();
       }
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+      try {
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
+      } catch {
+        showToast(
+          error instanceof Error
+            ? `Unable to update order: ${error.message}`
+            : 'Unable to update order status right now.'
+        );
+      }
     }
   };
 
