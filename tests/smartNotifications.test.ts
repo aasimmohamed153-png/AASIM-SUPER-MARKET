@@ -1,49 +1,69 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import {
-  buildAdminNewOrderSmsText,
-  buildCustomerOrderSmsText,
+  buildCustomerOrderEmailHtml,
+  buildCustomerOrderEmailSubject,
+  getCustomerOrderEmailCopy,
+} from '../server/emailTemplate.js';
+import {
   clearSimulatedRecords,
+  formatMaskedEmail,
   getSmartNotificationConfig,
   getSmartNotificationStatusSummary,
   listSmartNotificationRecords,
-  maskPhoneNumber,
-  normalizeIndianPhone,
-  processExotelSmsWebhookEvent,
+  mapOrderStatusToEmailType,
+  normalizeEmailAddress,
   resetSmartNotificationStoreForTests,
-  signWebhookPayload,
-  triggerNewOrderSmsNotifications,
-  triggerOrderStatusCustomerSms,
-  verifyWebhookSignature,
+  triggerNewOrderEmailNotifications,
+  triggerOrderStatusCustomerEmail,
 } from '../server/smartNotifications.js';
 
 beforeEach(() => {
   resetSmartNotificationStoreForTests();
 });
 
-describe('ASM Order SMS Notification System (SMS Only · Safe Test Mode)', () => {
-  it('stays strictly in Test Mode with empty credentials and exposes SMS-only status summary', () => {
+describe('ASM Customer Order Email Notification System (Email Only · Safe Test Mode)', () => {
+  it('stays strictly in Test Mode by default and exposes email-only Resend status summary', () => {
     const cfg = getSmartNotificationConfig();
     assert.equal(cfg.testMode, true);
-    assert.equal(cfg.exotelConfigured, false);
+    assert.equal(cfg.provider, 'resend');
 
     const summary = getSmartNotificationStatusSummary(true);
-    assert.equal(summary.channel, 'sms_only');
+    assert.equal(summary.channel, 'email_only');
+    assert.equal(summary.provider, 'resend');
     assert.equal(summary.testMode, true);
-    assert.equal('tamilVoice' in summary, false);
-    assert.equal('ttsProvider' in summary, false);
+    assert.equal('exotelConfigured' in summary, false);
+    assert.equal('adminPhoneConfigured' in summary, false);
+    assert.equal('dltConfigured' in summary, false);
   });
 
-  it('Order Placed triggers Admin SMS + Customer order confirmation SMS with masked phone', () => {
-    const res = triggerNewOrderSmsNotifications({
-      orderId: 'ord_s1',
-      orderNumber: 'ASM-100101',
+  it('Order Placed triggers Order Confirmation email in Test Mode with masked customer email', async () => {
+    const res = await triggerNewOrderEmailNotifications({
+      orderId: 'ord_e1',
+      orderNumber: 'ASM-200101',
       userId: 'user_1',
       customerName: 'Karthik Raman',
-      customerPhone: '9840012345',
+      customerEmail: 'Karthik.Raman@Example.com',
+      addressLine: '42 Cathedral Road',
       city: 'Kadayanallur',
       pincode: '627751',
+      paymentMethod: 'cod',
+      paymentStatus: 'pending',
+      subtotal: 1490,
+      discount: 0,
+      gstTotal: 0,
+      deliveryFee: 0,
       grandTotal: 1490,
+      items: [
+        {
+          name: 'Royal Alphonso Mangoes',
+          variant: '1 kg box',
+          quantity: 2,
+          unitPrice: 745,
+          gstRate: 0,
+          lineTotal: 1490,
+        },
+      ],
       notificationConsent: true,
     });
 
@@ -54,90 +74,95 @@ describe('ASM Order SMS Notification System (SMS Only · Safe Test Mode)', () =>
     assert.equal(res.status, 'simulated_sent');
     assert.equal(res.customerStatus, 'simulated_sent');
     assert.equal(res.record.notificationType, 'order_placed');
-    assert.equal(res.record.maskedCustomerPhone, '+9198*****345');
-    assert.match(res.record.adminSmsMessage || '', /ASM-100101/);
-    assert.match(res.record.adminSmsMessage || '', /Karthik Raman/);
-    assert.match(res.record.adminSmsMessage || '', /1490/);
-    assert.match(res.record.adminSmsMessage || '', /Kadayanallur - 627751/);
-    assert.match(res.record.customerSmsMessage || '', /ASM-100101/);
-    assert.match(res.record.customerSmsMessage || '', /confirmed/i);
+    assert.equal(res.record.maskedCustomerEmail, 'ka***@example.com');
+    assert.match(res.record.customerEmailSubject || '', /Order Confirmation/);
+    assert.match(res.record.customerEmailSubject || '', /ASM-200101/);
   });
 
-  it('Order lifecycle status updates trigger Packed, Out for Delivery, and Delivered SMS', () => {
-    triggerNewOrderSmsNotifications({
-      orderId: 'ord_s2',
-      orderNumber: 'ASM-100102',
+  it('Order status updates trigger Packed, Out for Delivery, and Delivered emails with exact messages', async () => {
+    await triggerNewOrderEmailNotifications({
+      orderId: 'ord_e2',
+      orderNumber: 'ASM-200102',
       userId: 'user_2',
       customerName: 'Meenakshi',
-      customerPhone: '+91 98400 22222',
+      customerEmail: 'meenakshi@example.com',
       city: 'Tenkasi',
       pincode: '627811',
       grandTotal: 820,
       notificationConsent: true,
     });
 
-    const packed = triggerOrderStatusCustomerSms({
-      orderId: 'ord_s2',
-      orderNumber: 'ASM-100102',
+    const packed = await triggerOrderStatusCustomerEmail({
+      orderId: 'ord_e2',
+      orderNumber: 'ASM-200102',
       customerName: 'Meenakshi',
-      customerPhone: '+91 98400 22222',
+      customerEmail: 'meenakshi@example.com',
       previousStatus: 'placed',
       nextStatus: 'packed',
+      grandTotal: 820,
       notificationConsent: true,
     });
     assert.equal(packed.ok, true);
     assert.equal(packed.status, 'simulated_sent');
     assert.equal(packed.notificationType, 'order_packed');
-    assert.match(packed.record.customerSmsMessage || '', /packed/i);
+    assert.equal(
+      packed.record.customerEmailMessage,
+      'Your order has been packed successfully.'
+    );
 
-    const out = triggerOrderStatusCustomerSms({
-      orderId: 'ord_s2',
-      orderNumber: 'ASM-100102',
+    const out = await triggerOrderStatusCustomerEmail({
+      orderId: 'ord_e2',
+      orderNumber: 'ASM-200102',
       customerName: 'Meenakshi',
-      customerPhone: '+91 98400 22222',
+      customerEmail: 'meenakshi@example.com',
       previousStatus: 'packed',
       nextStatus: 'out_for_delivery',
+      grandTotal: 820,
       notificationConsent: true,
     });
     assert.equal(out.ok, true);
     assert.equal(out.status, 'simulated_sent');
     assert.equal(out.notificationType, 'out_for_delivery');
-    assert.match(out.record.customerSmsMessage || '', /out for delivery/i);
+    assert.equal(out.record.customerEmailMessage, 'Your order is out for delivery.');
 
-    const delivered = triggerOrderStatusCustomerSms({
-      orderId: 'ord_s2',
-      orderNumber: 'ASM-100102',
+    const delivered = await triggerOrderStatusCustomerEmail({
+      orderId: 'ord_e2',
+      orderNumber: 'ASM-200102',
       customerName: 'Meenakshi',
-      customerPhone: '+91 98400 22222',
+      customerEmail: 'meenakshi@example.com',
       previousStatus: 'out_for_delivery',
       nextStatus: 'delivered',
+      grandTotal: 820,
       notificationConsent: true,
     });
     assert.equal(delivered.ok, true);
     assert.equal(delivered.status, 'simulated_sent');
     assert.equal(delivered.notificationType, 'order_delivered');
-    assert.match(delivered.record.customerSmsMessage || '', /delivered/i);
-    assert.equal(delivered.record.attempts.customerSms, 4);
+    assert.equal(
+      delivered.record.customerEmailMessage,
+      'Your order has been delivered successfully. Thank you for shopping with AASIM SUPER MARKET!'
+    );
+    assert.equal(delivered.record.attempts.customerEmail, 4);
   });
 
-  it('prevents duplicate Admin SMS and duplicate Customer SMS per notification type', () => {
-    const first = triggerNewOrderSmsNotifications({
+  it('prevents duplicate emails using idempotency and ignores unchanged status transitions', async () => {
+    const first = await triggerNewOrderEmailNotifications({
       orderId: 'ord_dup',
-      orderNumber: 'ASM-100501',
+      orderNumber: 'ASM-200501',
       userId: 'user_5',
       customerName: 'Fathima',
-      customerPhone: '9840055555',
+      customerEmail: 'fathima@example.com',
       city: 'Kadayanallur',
       pincode: '627751',
       grandTotal: 600,
       notificationConsent: true,
     });
-    const dup = triggerNewOrderSmsNotifications({
+    const dup = await triggerNewOrderEmailNotifications({
       orderId: 'ord_dup',
-      orderNumber: 'ASM-100501',
+      orderNumber: 'ASM-200501',
       userId: 'user_5',
       customerName: 'Fathima',
-      customerPhone: '9840055555',
+      customerEmail: 'fathima@example.com',
       city: 'Kadayanallur',
       pincode: '627751',
       grandTotal: 600,
@@ -148,160 +173,176 @@ describe('ASM Order SMS Notification System (SMS Only · Safe Test Mode)', () =>
     assert.equal(dup.customerDuplicate, true);
     assert.equal(dup.status, 'skipped_duplicate');
     assert.equal(dup.customerStatus, 'skipped_duplicate');
-    assert.equal(dup.record.attempts.adminSms, 1);
-    assert.equal(dup.record.attempts.customerSms, 1);
+    assert.equal(dup.record.attempts.adminEmail, 1);
+    assert.equal(dup.record.attempts.customerEmail, 1);
 
-    const p1 = triggerOrderStatusCustomerSms({
+    const p1 = await triggerOrderStatusCustomerEmail({
       orderId: 'ord_dup',
-      orderNumber: 'ASM-100501',
+      orderNumber: 'ASM-200501',
       customerName: 'Fathima',
-      customerPhone: '9840055555',
+      customerEmail: 'fathima@example.com',
       previousStatus: 'placed',
       nextStatus: 'packed',
+      grandTotal: 600,
       notificationConsent: true,
     });
-    const p2 = triggerOrderStatusCustomerSms({
+    const pSame = await triggerOrderStatusCustomerEmail({
       orderId: 'ord_dup',
-      orderNumber: 'ASM-100501',
+      orderNumber: 'ASM-200501',
       customerName: 'Fathima',
-      customerPhone: '9840055555',
+      customerEmail: 'fathima@example.com',
+      previousStatus: 'packed',
+      nextStatus: 'packed',
+      grandTotal: 600,
+      notificationConsent: true,
+    });
+    const pIdemp = await triggerOrderStatusCustomerEmail({
+      orderId: 'ord_dup',
+      orderNumber: 'ASM-200501',
+      customerName: 'Fathima',
+      customerEmail: 'fathima@example.com',
       previousStatus: 'placed',
       nextStatus: 'packed',
+      grandTotal: 600,
       notificationConsent: true,
     });
     assert.equal(p1.duplicate, false);
-    assert.equal(p2.duplicate, true);
-    assert.equal(p2.status, 'skipped_duplicate');
-    assert.equal(p2.record.attempts.byType.order_packed, 1);
+    assert.equal(pSame.duplicate, true);
+    assert.equal(pSame.status, 'skipped_duplicate');
+    assert.equal(pIdemp.duplicate, true);
+    assert.equal(pIdemp.status, 'skipped_duplicate');
+    assert.equal(pIdemp.record.attempts.byType.order_packed, 1);
   });
 
-  it('respects customer SMS consent opt-out and ignores unsupported status transitions', () => {
-    const orderNoConsent = triggerNewOrderSmsNotifications({
+  it('respects consent opt-out, validates email address, and ignores unsupported statuses', async () => {
+    const noConsent = await triggerNewOrderEmailNotifications({
       orderId: 'ord_nc',
-      orderNumber: 'ASM-100601',
+      orderNumber: 'ASM-200601',
       userId: 'user_nc',
       customerName: 'Anbu',
-      customerPhone: '9840066666',
+      customerEmail: 'anbu@example.com',
       city: 'Kadayanallur',
       pincode: '627751',
       grandTotal: 500,
       notificationConsent: false,
     });
-    // Admin alert still sends for operational fulfillment; customer SMS is skipped
-    assert.equal(orderNoConsent.status, 'simulated_sent');
-    assert.equal(orderNoConsent.customerStatus, 'skipped_no_consent');
+    assert.equal(noConsent.status, 'simulated_sent');
+    assert.equal(noConsent.customerStatus, 'skipped_no_consent');
 
-    const packedNoConsent = triggerOrderStatusCustomerSms({
-      orderId: 'ord_nc',
-      orderNumber: 'ASM-100601',
-      customerName: 'Anbu',
-      customerPhone: '9840066666',
+    const badEmail = await triggerOrderStatusCustomerEmail({
+      orderId: 'ord_bad_email',
+      orderNumber: 'ASM-200602',
+      customerName: 'NoEmail',
+      customerEmail: 'not-an-email',
       previousStatus: 'placed',
       nextStatus: 'packed',
-      notificationConsent: false,
+      grandTotal: 450,
+      notificationConsent: true,
     });
-    assert.equal(packedNoConsent.status, 'skipped_no_consent');
+    assert.equal(badEmail.ok, false);
+    assert.equal(badEmail.status, 'failed');
+    assert.match(badEmail.error || '', /invalid customer email/i);
 
-    const cancelled = triggerOrderStatusCustomerSms({
+    const cancelled = await triggerOrderStatusCustomerEmail({
       orderId: 'ord_nc',
-      orderNumber: 'ASM-100601',
+      orderNumber: 'ASM-200601',
       customerName: 'Anbu',
-      customerPhone: '9840066666',
+      customerEmail: 'anbu@example.com',
       previousStatus: 'placed',
       nextStatus: 'cancelled',
+      grandTotal: 500,
       notificationConsent: true,
     });
     assert.equal(cancelled.status, 'skipped_unsupported_status');
   });
 
-  it('verifies HMAC-SHA256 SMS delivery webhooks and rejects invalid statuses', () => {
-    const secret = 'test-webhook-signing-secret';
-    const rawBody = JSON.stringify({ SmsSid: 'SIM_SMS_CUST_1', Status: 'delivered' });
-    const sig = signWebhookPayload(rawBody, secret);
+  it('renders branded emerald-green (#063729) and gold (#C6A25E) HTML templates with escaped content', () => {
+    assert.equal(
+      getCustomerOrderEmailCopy('order_packed').message,
+      'Your order has been packed successfully.'
+    );
+    assert.equal(
+      getCustomerOrderEmailCopy('out_for_delivery').message,
+      'Your order is out for delivery.'
+    );
+    assert.equal(
+      getCustomerOrderEmailCopy('order_delivered').message,
+      'Your order has been delivered successfully. Thank you for shopping with AASIM SUPER MARKET!'
+    );
 
-    assert.equal(verifyWebhookSignature(rawBody, sig, secret), true);
-    assert.equal(verifyWebhookSignature(rawBody + ' ', sig, secret), false);
-    assert.equal(verifyWebhookSignature(rawBody, 'sha256=deadbeef', secret), false);
-    assert.equal(verifyWebhookSignature(rawBody, undefined, secret), false);
-
-    const created = triggerNewOrderSmsNotifications({
-      orderId: 'ord_wh',
-      orderNumber: 'ASM-100701',
-      userId: 'user_wh',
-      customerName: 'Selvi',
-      customerPhone: '9840077777',
+    const html = buildCustomerOrderEmailHtml({
+      orderId: 'ord_tpl',
+      orderNumber: 'ASM-300001',
+      notificationType: 'order_placed',
+      customerName: 'Ravi <script>alert(1)</script>',
+      customerEmail: 'ravi@example.com',
+      addressLine: '12 Main Street',
       city: 'Chennai',
       pincode: '600020',
-      grandTotal: 900,
-      notificationConsent: true,
+      paymentMethod: 'cod',
+      paymentStatus: 'pending',
+      subtotal: 500,
+      discount: 50,
+      gstTotal: 25,
+      deliveryFee: 0,
+      grandTotal: 475,
+      orderDateFormatted: '20 Dec 2026 IST',
+      items: [
+        {
+          name: 'Organic Saffron',
+          variant: '1 g jar',
+          quantity: 1,
+          unitPrice: 500,
+          gstRate: 5,
+          lineTotal: 500,
+        },
+      ],
+      isTest: true,
     });
 
-    const bad = processExotelSmsWebhookEvent({
-      orderId: 'ord_wh',
-      smsSid: created.record.customerSmsProviderId,
-      status: 'no-answer',
-    });
-    assert.equal(bad.ok, false);
-    assert.equal(bad.httpStatus, 400);
-
-    const failHook = processExotelSmsWebhookEvent({
-      orderId: 'ord_wh',
-      smsSid: created.record.customerSmsProviderId,
-      status: 'failed',
-      errorMessage: 'DLT template mismatch',
-    });
-    assert.equal(failHook.ok, true);
-    assert.equal(failHook.record?.customerSmsStatus, 'failed');
-    assert.equal(failHook.record?.lastError, 'DLT template mismatch');
-
-    const dupHook = processExotelSmsWebhookEvent({
-      orderId: 'ord_wh',
-      smsSid: created.record.customerSmsProviderId,
-      status: 'failed',
-    });
-    assert.equal(dupHook.duplicate, true);
-  });
-
-  it('normalizes and masks Indian phone numbers and generates SMS templates cleanly', () => {
-    assert.equal(normalizeIndianPhone('9840012345'), '+919840012345');
-    assert.equal(normalizeIndianPhone('09840012345'), '+919840012345');
-    assert.equal(normalizeIndianPhone('+91 98400-12345'), '+919840012345');
-    assert.equal(normalizeIndianPhone('12345'), null);
-    assert.equal(maskPhoneNumber('9840012345'), '+9198*****345');
-
+    assert.match(html, /#063729/);
+    assert.match(html, /#C6A25E/);
+    assert.match(html, /AASIM SUPER MARKET/);
+    assert.match(html, /ASM-300001/);
+    assert.match(html, /Organic Saffron/);
+    assert.match(html, /TEST MODE PREVIEW/);
+    assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/);
     assert.match(
-      buildAdminNewOrderSmsText({
-        orderNumber: 'A1',
-        customerName: 'B',
-        grandTotal: 99,
-        deliveryLocation: 'Chennai',
-      }),
-      /Rs\.99/
+      buildCustomerOrderEmailSubject('order_delivered', 'ASM-300001', true),
+      /\[TEST\] Order Delivered - AASIM SUPER MARKET - ASM-300001/
     );
-    assert.match(buildCustomerOrderSmsText('order_placed', 'A1'), /confirmed/i);
-    assert.match(buildCustomerOrderSmsText('order_packed', 'A1'), /packed/i);
-    assert.match(buildCustomerOrderSmsText('out_for_delivery', 'A1'), /out for delivery/i);
-    assert.match(buildCustomerOrderSmsText('order_delivered', 'A1'), /delivered/i);
   });
 
-  it('clearSimulatedRecords removes only sim_ord_* records and preserves real order logs', () => {
-    triggerNewOrderSmsNotifications({
+  it('normalizes and masks emails and maps order statuses accurately', () => {
+    assert.equal(normalizeEmailAddress('  USER@Example.COM '), 'user@example.com');
+    assert.equal(normalizeEmailAddress('bad'), null);
+    assert.equal(normalizeEmailAddress(''), null);
+    assert.equal(formatMaskedEmail('karthik@gmail.com'), 'ka***@gmail.com');
+    assert.equal(mapOrderStatusToEmailType('placed'), 'order_placed');
+    assert.equal(mapOrderStatusToEmailType('packed'), 'order_packed');
+    assert.equal(mapOrderStatusToEmailType('out_for_delivery'), 'out_for_delivery');
+    assert.equal(mapOrderStatusToEmailType('delivered'), 'order_delivered');
+    assert.equal(mapOrderStatusToEmailType('cancelled'), null);
+  });
+
+  it('clearSimulatedRecords removes only sim_ord_* records and preserves real order logs', async () => {
+    await triggerNewOrderEmailNotifications({
       orderId: 'ord_real_1',
       orderNumber: 'ASM-999001',
       userId: 'user_real',
       customerName: 'Real Customer',
-      customerPhone: '9840099999',
+      customerEmail: 'real@example.com',
       city: 'Kadayanallur',
       pincode: '627751',
       grandTotal: 1500,
       notificationConsent: true,
     });
-    triggerNewOrderSmsNotifications({
+    await triggerNewOrderEmailNotifications({
       orderId: 'sim_ord_1923',
       orderNumber: 'ASM-SIM-1923',
       userId: 'user_admin',
       customerName: 'Aasim Test Customer',
-      customerPhone: '9840012345',
+      customerEmail: 'test@example.com',
       city: 'Kadayanallur',
       pincode: '627751',
       grandTotal: 1245,

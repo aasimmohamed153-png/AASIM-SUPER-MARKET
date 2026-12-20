@@ -20,9 +20,7 @@ import {
   handleSmartNotificationsHistory,
   handleSmartNotificationsNewOrder,
   handleSmartNotificationsOrderStatus,
-  handleSmartNotificationsSimulateWebhook,
   handleSmartNotificationsStatus,
-  handleSmartNotificationsWebhook,
 } from './server/smartNotificationHandlers.js';
 
 dotenv.config();
@@ -51,8 +49,6 @@ app.get('/api/smart-notifications/status', (req, res) => handleSmartNotification
 app.get('/api/smart-notifications/history', (req, res) => handleSmartNotificationsHistory(req, res));
 app.post('/api/smart-notifications/new-order', (req, res) => handleSmartNotificationsNewOrder(req, res));
 app.post('/api/smart-notifications/order-status', (req, res) => handleSmartNotificationsOrderStatus(req, res));
-app.post('/api/smart-notifications/webhook', (req, res) => handleSmartNotificationsWebhook(req, res));
-app.post('/api/smart-notifications/simulate-webhook', (req, res) => handleSmartNotificationsSimulateWebhook(req, res));
 app.delete('/api/smart-notifications/clear-simulated', (req, res) => handleSmartNotificationsClearSimulated(req, res));
 app.post('/api/smart-notifications/clear-simulated', (req, res) => handleSmartNotificationsClearSimulated(req, res));
 app.post('/api/pincode/check', (req, res) => handlePincodeCheck(req, res));

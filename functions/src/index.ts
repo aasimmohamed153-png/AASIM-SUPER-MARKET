@@ -301,26 +301,28 @@ export const notifyAdminOnNewOrder = onDocumentCreated(
   }
 );
 
-function maskIndianPhoneForLog(raw: string): string {
-  const digits = raw.replace(/\D/g, '');
-  if (/^[6-9]\d{9}$/.test(digits)) {
-    return `+91${digits.slice(0, 2)}*****${digits.slice(-3)}`;
-  }
-  if (/^91[6-9]\d{9}$/.test(digits)) {
-    return `+${digits.slice(0, 4)}*****${digits.slice(-3)}`;
-  }
-  return raw ? '***' : 'Not provided';
+function maskEmailForLog(raw: string): string {
+  const clean = raw.trim().toLowerCase();
+  const [local, domain] = clean.split('@');
+  if (!local || !domain) return clean ? '***' : 'Not provided';
+  return `${local.slice(0, 2)}***@${domain}`;
 }
 
-const SMS_STATUS_TYPES: Record<string, string> = {
+const EMAIL_STATUS_TYPES: Record<string, string> = {
   packed: 'order_packed',
   out_for_delivery: 'out_for_delivery',
   delivered: 'order_delivered',
 };
 
+const EMAIL_STATUS_SUBJECTS: Record<string, string> = {
+  order_packed: 'Order Packed',
+  out_for_delivery: 'Out for Delivery',
+  order_delivered: 'Order Delivered',
+};
+
 /**
- * Cloud Function v2 skeleton for production Exotel SMS-only customer status notifications.
- * Guarded by TEST MODE so no live SMS is sent until Blaze + DLT + server secrets are configured.
+ * Cloud Function v2 skeleton for production Resend email-only customer status notifications.
+ * Guarded by TEST MODE so no live customer emails are sent until verified and explicitly enabled.
  */
 export const smartNotifyOnOrderStatusChange = onDocumentUpdated(
   {
@@ -337,18 +339,23 @@ export const smartNotifyOnOrderStatusChange = onDocumentUpdated(
     const prevStatus = String(before.status || '').toLowerCase();
     if (prevStatus === nextStatus) return;
 
-    const notificationType = SMS_STATUS_TYPES[nextStatus];
+    const notificationType = EMAIL_STATUS_TYPES[nextStatus];
     if (!notificationType) return;
 
     const orderId = event.params.orderId;
     const orderNumber = String(after.orderNumber || orderId);
     const hasConsent = Boolean(after.notificationConsent);
-    const maskedPhone = maskIndianPhoneForLog(String(after.customerPhone || ''));
+    const maskedEmail = maskEmailForLog(String(after.customerEmail || ''));
     const logRef = db.collection('smartNotificationLogs').doc(orderId);
+    const subject = `[TEST] ${EMAIL_STATUS_SUBJECTS[notificationType]} - AASIM SUPER MARKET - ${orderNumber}`;
 
     const claimed = await db.runTransaction(async (tx) => {
       const snap = await tx.get(logRef);
-      if (snap.exists && snap.data()?.notificationType === notificationType && snap.data()?.customerSmsStatus !== 'pending') {
+      if (
+        snap.exists &&
+        snap.data()?.notificationType === notificationType &&
+        snap.data()?.customerEmailStatus !== 'pending'
+      ) {
         return false;
       }
       tx.set(
@@ -358,12 +365,13 @@ export const smartNotifyOnOrderStatusChange = onDocumentUpdated(
           orderNumber,
           userId: String(after.userId || ''),
           customerName: String(after.customerName || 'Customer').slice(0, 100),
-          customerPhone: maskedPhone.slice(0, 28),
-          maskedCustomerPhone: maskedPhone.slice(0, 28),
+          customerEmail: maskedEmail.slice(0, 160),
+          maskedCustomerEmail: maskedEmail.slice(0, 160),
           notificationConsent: hasConsent,
           notificationType,
-          adminSmsStatus: snap.exists ? snap.data()?.adminSmsStatus || 'pending' : 'pending',
-          customerSmsStatus: hasConsent ? 'simulated_sent' : 'skipped_no_consent',
+          adminEmailStatus: snap.exists ? snap.data()?.adminEmailStatus || 'pending' : 'pending',
+          customerEmailStatus: hasConsent ? 'simulated_sent' : 'skipped_no_consent',
+          customerEmailSubject: subject.slice(0, 200),
           testMode: true,
           updatedAt: FieldValue.serverTimestamp(),
         },
@@ -373,14 +381,13 @@ export const smartNotifyOnOrderStatusChange = onDocumentUpdated(
     });
 
     if (!claimed) {
-      logger.info(`Skipping duplicate ${notificationType} SMS alert for order ${orderId}`);
+      logger.info(`Skipping duplicate ${notificationType} email alert for order ${orderId}`);
       return;
     }
 
     logger.info(
-      `[Safe Test Mode] Order ${orderNumber} transitioned to ${nextStatus}; customer SMS (${notificationType}) simulated.`,
+      `[Safe Test Mode] Order ${orderNumber} transitioned to ${nextStatus}; customer email (${notificationType}) simulated.`,
       { hasConsent }
     );
   }
 );
-

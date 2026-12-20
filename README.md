@@ -10,7 +10,7 @@ Luxury AI-powered digital supermarket built with React, TypeScript, Vite, Tailwi
 - **Firebase Backend & RBAC**: Provisioned Cloud Firestore database with hardened security rules, real-time order placement with atomic item subcollections, customer addresses, reviews, and role-gated Admin Dashboard.
 - **Admin Analytics Dashboard**: Live KPI calculations from Firestore orders, Recharts sales analytics, inventory/stock management, one-click catalog seeding, order fulfillment updates, CSV exports, and printable GST invoices.
 - **Payment Architecture**: Cash on Delivery active immediately, with server-verified Razorpay order & HMAC verification endpoints ready once gateway keys are configured.
-- **Order SMS Notifications (SMS Only, Test Mode)**: Exotel-ready transactional SMS alerts for admin new-order notices and customer lifecycle updates (Order Confirmed, Packed, Out for Delivery, Delivered) with consent checks, phone masking, idempotency, and HMAC-SHA256 webhook verification. Automated voice calls are not used.
+- **Order Email Notifications (Email Only, Test Mode)**: Branded emerald-green and gold Resend HTML email notifications for admin new-order alerts and customer lifecycle updates (Order Confirmation, Packed, Out for Delivery, Delivered) with consent checks, email masking, error tracking, and strict idempotency. SMS and automated voice calls are not used.
 
 ## Local Development
 ```bash

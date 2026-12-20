@@ -131,7 +131,7 @@ export interface Order {
   items?: OrderItem[];
 }
 
-export type SmartSmsStatus =
+export type SmartEmailStatus =
   | 'pending'
   | 'simulated_sent'
   | 'sent'
@@ -140,7 +140,7 @@ export type SmartSmsStatus =
   | 'skipped_no_consent'
   | 'skipped_unsupported_status';
 
-export type OrderSmsNotificationType =
+export type OrderEmailNotificationType =
   | 'order_placed'
   | 'order_packed'
   | 'out_for_delivery'
@@ -152,19 +152,20 @@ export interface SmartNotificationLogEntry {
   orderNumber: string;
   userId: string;
   customerName?: string;
-  customerPhone: string;
-  maskedCustomerPhone?: string;
-  adminPhone?: string;
+  customerEmail: string;
+  maskedCustomerEmail?: string;
+  adminEmail?: string;
   deliveryLocation?: string;
   grandTotal?: number;
   notificationConsent: boolean;
-  notificationType: OrderSmsNotificationType;
-  adminSmsStatus: SmartSmsStatus;
-  adminSmsProviderId?: string;
-  adminSmsError?: string;
-  customerSmsStatus: SmartSmsStatus;
-  customerSmsProviderId?: string;
-  customerSmsError?: string;
+  notificationType: OrderEmailNotificationType;
+  adminEmailStatus: SmartEmailStatus;
+  adminEmailProviderId?: string;
+  adminEmailError?: string;
+  customerEmailStatus: SmartEmailStatus;
+  customerEmailProviderId?: string;
+  customerEmailSubject?: string;
+  customerEmailError?: string;
   lastError?: string;
   testMode: boolean;
   updatedAt: Date | null;

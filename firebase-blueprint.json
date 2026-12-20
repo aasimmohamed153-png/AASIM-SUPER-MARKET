@@ -218,31 +218,32 @@
     },
     "SmartNotificationLog": {
       "title": "SmartNotificationLog",
-      "description": "SMS-only order notification history and idempotency tracking per order",
+      "description": "Email-only customer order notification history and idempotency tracking per order",
       "type": "object",
       "properties": {
         "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "orderNumber": { "type": "string", "maxLength": 40 },
         "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "customerName": { "type": "string", "maxLength": 100 },
-        "customerPhone": { "type": "string", "maxLength": 28 },
-        "maskedCustomerPhone": { "type": "string", "maxLength": 28 },
-        "adminPhone": { "type": "string", "maxLength": 40 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "maskedCustomerEmail": { "type": "string", "maxLength": 160 },
+        "adminEmail": { "type": "string", "maxLength": 160 },
         "deliveryLocation": { "type": "string", "maxLength": 120 },
         "grandTotal": { "type": "number" },
         "notificationConsent": { "type": "boolean" },
         "notificationType": { "type": "string", "enum": ["order_placed", "order_packed", "out_for_delivery", "order_delivered"] },
-        "adminSmsStatus": { "type": "string", "enum": ["pending", "simulated_sent", "sent", "failed", "skipped_duplicate", "skipped_no_consent", "skipped_unsupported_status"] },
-        "adminSmsProviderId": { "type": "string", "maxLength": 120 },
-        "adminSmsError": { "type": "string", "maxLength": 400 },
-        "customerSmsStatus": { "type": "string", "enum": ["pending", "simulated_sent", "sent", "failed", "skipped_duplicate", "skipped_no_consent", "skipped_unsupported_status"] },
-        "customerSmsProviderId": { "type": "string", "maxLength": 120 },
-        "customerSmsError": { "type": "string", "maxLength": 400 },
+        "adminEmailStatus": { "type": "string", "enum": ["pending", "simulated_sent", "sent", "failed", "skipped_duplicate", "skipped_no_consent", "skipped_unsupported_status"] },
+        "adminEmailProviderId": { "type": "string", "maxLength": 120 },
+        "adminEmailError": { "type": "string", "maxLength": 400 },
+        "customerEmailStatus": { "type": "string", "enum": ["pending", "simulated_sent", "sent", "failed", "skipped_duplicate", "skipped_no_consent", "skipped_unsupported_status"] },
+        "customerEmailProviderId": { "type": "string", "maxLength": 120 },
+        "customerEmailSubject": { "type": "string", "maxLength": 200 },
+        "customerEmailError": { "type": "string", "maxLength": 400 },
         "lastError": { "type": "string", "maxLength": 400 },
         "testMode": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["orderId", "orderNumber", "userId", "customerPhone", "notificationConsent", "notificationType", "adminSmsStatus", "customerSmsStatus", "testMode", "updatedAt"]
+      "required": ["orderId", "orderNumber", "userId", "customerEmail", "notificationConsent", "notificationType", "adminEmailStatus", "customerEmailStatus", "testMode", "updatedAt"]
     }
   },
   "firestore": {
@@ -304,7 +305,7 @@
     },
     "/smartNotificationLogs/{orderId}": {
       "schema": { "$ref": "#/entities/SmartNotificationLog" },
-      "description": "ASM SMS-only order notification history and idempotency records"
+      "description": "ASM email-only customer order notification history and idempotency records"
     }
   }
 }

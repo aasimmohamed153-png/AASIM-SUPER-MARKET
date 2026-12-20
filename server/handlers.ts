@@ -73,7 +73,7 @@ function getGeminiClient(): GoogleGenAI | null {
   return cachedAi;
 }
 
-function getNotificationConfig() {
+export function getNotificationConfig() {
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
   const adminEmail = (process.env.ADMIN_EMAIL || ADMIN_EMAIL_DEFAULT).trim();
   const fromEmail =
@@ -93,7 +93,7 @@ function getNotificationConfig() {
   };
 }
 
-function maskEmail(email: string): string {
+export function maskEmail(email: string): string {
   const [local, domain] = email.split('@');
   if (!local || !domain) return '***';
   return `${local.slice(0, 2)}***@${domain}`;
@@ -278,7 +278,7 @@ function formatOrderDateIST(raw?: string): string {
   return `${formatted} IST`;
 }
 
-async function sendResendEmail(params: {
+export async function sendResendEmail(params: {
   apiKey: string;
   from: string;
   to: string;

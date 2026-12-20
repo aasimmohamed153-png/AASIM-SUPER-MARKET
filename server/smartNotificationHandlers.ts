@@ -1,3 +1,4 @@
+import type { OrderEmailItem } from './emailTemplate.js';
 import {
   enforceMethod,
   getHeader,
@@ -10,39 +11,28 @@ import {
 } from './handlers.js';
 import {
   clearSimulatedRecords,
-  getActiveWebhookSecret,
   getSmartNotificationConfig,
   getSmartNotificationStatusSummary,
   listSmartNotificationRecords,
-  processExotelSmsWebhookEvent,
-  signWebhookPayload,
-  triggerNewOrderSmsNotifications,
-  triggerOrderStatusCustomerSms,
-  verifyWebhookSignature,
-  type SmartApiRequest,
+  triggerNewOrderEmailNotifications,
+  triggerOrderStatusCustomerEmail,
 } from './smartNotifications.js';
 
 export { enforceMethod };
 
-async function readRawBody(req: SmartApiRequest): Promise<string> {
-  if (typeof req.rawBody === 'string') return req.rawBody;
-  if (Buffer.isBuffer(req.rawBody)) return req.rawBody.toString('utf8');
-  if (typeof req.body === 'string') return req.body;
-  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
-    return JSON.stringify(req.body);
-  }
-  const chunks: Buffer[] = [];
-  let totalBytes = 0;
-  const maxBytes = 512 * 1024;
-  for await (const chunk of req) {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    totalBytes += buf.length;
-    if (totalBytes > maxBytes) {
-      throw new Error('Webhook payload too large');
-    }
-    chunks.push(buf);
-  }
-  return Buffer.concat(chunks).toString('utf8');
+function sanitizeEmailItems(raw: unknown): OrderEmailItem[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  return raw.slice(0, 100).map((item) => {
+    const row = (item ?? {}) as Record<string, unknown>;
+    return {
+      name: String(row.name ?? 'Product').slice(0, 140),
+      variant: row.variant ? String(row.variant).slice(0, 60) : undefined,
+      quantity: Math.max(1, Number(row.quantity ?? 1) || 1),
+      unitPrice: Math.max(0, Number(row.unitPrice ?? 0) || 0),
+      gstRate: typeof row.gstRate === 'number' ? row.gstRate : undefined,
+      lineTotal: Math.max(0, Number(row.lineTotal ?? 0) || 0),
+    };
+  });
 }
 
 // GET /api/smart-notifications/status
@@ -77,7 +67,7 @@ export async function handleSmartNotificationsHistory(
 }
 
 // POST /api/smart-notifications/new-order (authenticated order owner or admin)
-// Sends Admin new-order SMS + Customer order confirmation SMS (respects consent & idempotency)
+// Sends customer Order Confirmation email via Resend (Safe Test Mode by default)
 export async function handleSmartNotificationsNewOrder(
   req: ApiRequest,
   res: ApiResponse
@@ -107,23 +97,33 @@ export async function handleSmartNotificationsNewOrder(
     return;
   }
 
-  const result = triggerNewOrderSmsNotifications({
+  const result = await triggerNewOrderEmailNotifications({
     orderId,
     orderNumber,
     userId: userId || decoded.sub,
     customerName: String(body.customerName ?? 'Customer'),
-    customerPhone: String(body.customerPhone ?? ''),
-    city: String(body.city ?? ''),
-    pincode: String(body.pincode ?? ''),
+    customerEmail: String(body.customerEmail ?? decoded.email ?? ''),
+    addressLine: body.addressLine ? String(body.addressLine) : undefined,
+    city: body.city ? String(body.city) : undefined,
+    pincode: body.pincode ? String(body.pincode) : undefined,
+    paymentMethod: body.paymentMethod ? String(body.paymentMethod) : undefined,
+    paymentStatus: body.paymentStatus ? String(body.paymentStatus) : undefined,
+    couponCode: body.couponCode ? String(body.couponCode) : undefined,
+    subtotal: typeof body.subtotal === 'number' ? body.subtotal : undefined,
+    discount: typeof body.discount === 'number' ? body.discount : undefined,
+    gstTotal: typeof body.gstTotal === 'number' ? body.gstTotal : undefined,
+    deliveryFee: typeof body.deliveryFee === 'number' ? body.deliveryFee : undefined,
     grandTotal: Math.max(0, Number(body.grandTotal ?? 0) || 0),
+    orderDateIso: typeof body.orderDateIso === 'string' ? body.orderDateIso : undefined,
+    items: sanitizeEmailItems(body.items),
     notificationConsent: Boolean(body.notificationConsent),
   });
 
-  sendJson(res, result.ok ? 200 : 503, result);
+  sendJson(res, result.ok ? 200 : 502, result);
 }
 
 // POST /api/smart-notifications/order-status (verified admin only)
-// Triggers customer SMS for packed, out_for_delivery, or delivered transitions
+// Triggers customer email for packed, out_for_delivery, or delivered transitions
 export async function handleSmartNotificationsOrderStatus(
   req: ApiRequest,
   res: ApiResponse
@@ -136,7 +136,7 @@ export async function handleSmartNotificationsOrderStatus(
   if (!isVerifiedAdminToken(decoded)) {
     sendJson(res, 403, {
       ok: false,
-      error: 'Only the verified administrator can trigger customer order-status SMS updates.',
+      error: 'Only the verified administrator can trigger customer order-status email updates.',
     });
     return;
   }
@@ -150,134 +150,32 @@ export async function handleSmartNotificationsOrderStatus(
     return;
   }
 
-  const result = triggerOrderStatusCustomerSms({
+  const result = await triggerOrderStatusCustomerEmail({
     orderId,
     orderNumber,
     userId: body.userId ? String(body.userId) : undefined,
     customerName: String(body.customerName ?? 'Customer'),
-    customerPhone: String(body.customerPhone ?? ''),
-    previousStatus: String(body.previousStatus ?? 'placed'),
-    nextStatus: String(body.nextStatus ?? ''),
+    customerEmail: String(body.customerEmail ?? ''),
+    addressLine: body.addressLine ? String(body.addressLine) : undefined,
     city: body.city ? String(body.city) : undefined,
     pincode: body.pincode ? String(body.pincode) : undefined,
+    paymentMethod: body.paymentMethod ? String(body.paymentMethod) : undefined,
+    paymentStatus: body.paymentStatus ? String(body.paymentStatus) : undefined,
+    couponCode: body.couponCode ? String(body.couponCode) : undefined,
+    subtotal: typeof body.subtotal === 'number' ? body.subtotal : undefined,
+    discount: typeof body.discount === 'number' ? body.discount : undefined,
+    gstTotal: typeof body.gstTotal === 'number' ? body.gstTotal : undefined,
+    deliveryFee: typeof body.deliveryFee === 'number' ? body.deliveryFee : undefined,
     grandTotal:
       typeof body.grandTotal === 'number' ? body.grandTotal : Number(body.grandTotal ?? 0) || 0,
+    orderDateIso: typeof body.orderDateIso === 'string' ? body.orderDateIso : undefined,
+    items: sanitizeEmailItems(body.items),
+    previousStatus: String(body.previousStatus ?? 'placed'),
+    nextStatus: String(body.nextStatus ?? ''),
     notificationConsent: Boolean(body.notificationConsent),
   });
 
   sendJson(res, result.ok ? 200 : 400, result);
-}
-
-// POST /api/smart-notifications/webhook (HMAC-SHA256 verified SMS delivery webhook only)
-export async function handleSmartNotificationsWebhook(
-  req: SmartApiRequest,
-  res: ApiResponse
-): Promise<void> {
-  let rawBody = '';
-  try {
-    rawBody = await readRawBody(req);
-  } catch {
-    sendJson(res, 413, { ok: false, error: 'Webhook payload too large.' });
-    return;
-  }
-
-  const sigHeader = getHeader(req, 'x-exotel-signature');
-  const secret = getActiveWebhookSecret();
-  if (!verifyWebhookSignature(rawBody, sigHeader, secret)) {
-    sendJson(res, 401, {
-      ok: false,
-      error: 'Invalid or missing X-Exotel-Signature header.',
-    });
-    return;
-  }
-
-  let parsed: Record<string, unknown> = {};
-  try {
-    parsed = JSON.parse(rawBody || '{}') as Record<string, unknown>;
-  } catch {
-    sendJson(res, 400, { ok: false, error: 'Invalid JSON webhook body.' });
-    return;
-  }
-
-  if (parsed.eventType === 'voice_status' || parsed.CallSid || parsed.callSid) {
-    sendJson(res, 400, {
-      ok: false,
-      error: 'Voice call webhooks are disabled. Only SMS delivery status webhooks are supported.',
-    });
-    return;
-  }
-
-  const result = processExotelSmsWebhookEvent({
-    orderId: parsed.orderId ? String(parsed.orderId) : undefined,
-    smsSid: parsed.SmsSid ? String(parsed.SmsSid) : parsed.smsSid ? String(parsed.smsSid) : undefined,
-    status: String(parsed.Status ?? parsed.status ?? ''),
-    errorMessage: parsed.errorMessage ? String(parsed.errorMessage) : undefined,
-  });
-
-  sendJson(res, result.httpStatus, result);
-}
-
-// POST /api/smart-notifications/simulate-webhook (verified admin only, Safe Test Mode, SMS only)
-export async function handleSmartNotificationsSimulateWebhook(
-  req: ApiRequest,
-  res: ApiResponse
-): Promise<void> {
-  const decoded = await verifyFirebaseIdToken(getHeader(req, 'authorization'));
-  if (!decoded) {
-    sendJson(res, 401, { ok: false, error: 'Administrator sign-in required.' });
-    return;
-  }
-  if (!isVerifiedAdminToken(decoded)) {
-    sendJson(res, 403, { ok: false, error: 'Administrator access required.' });
-    return;
-  }
-
-  const cfg = getSmartNotificationConfig();
-  if (!cfg.testMode) {
-    sendJson(res, 403, {
-      ok: false,
-      error: 'Webhook simulation is disabled outside Safe Test Mode.',
-    });
-    return;
-  }
-
-  const body = await readJsonBody(req);
-  if (body.eventType === 'voice_status') {
-    sendJson(res, 400, {
-      ok: false,
-      error: 'Voice call simulation has been removed. Use SMS notifications only.',
-    });
-    return;
-  }
-
-  const webhookPayload = {
-    eventType: 'sms_status',
-    orderId: body.orderId ? String(body.orderId) : undefined,
-    SmsSid: body.smsSid ? String(body.smsSid) : undefined,
-    Status: String(body.status ?? 'delivered'),
-    errorMessage: body.errorMessage ? String(body.errorMessage) : undefined,
-    simulatedAt: new Date().toISOString(),
-  };
-
-  const rawBody = JSON.stringify(webhookPayload);
-  const signature = signWebhookPayload(rawBody, getActiveWebhookSecret());
-  const verified = verifyWebhookSignature(rawBody, signature, getActiveWebhookSecret());
-  if (!verified) {
-    sendJson(res, 500, { ok: false, error: 'Internal webhook signature verification failure.' });
-    return;
-  }
-
-  const result = processExotelSmsWebhookEvent({
-    orderId: webhookPayload.orderId,
-    smsSid: webhookPayload.SmsSid,
-    status: webhookPayload.Status,
-    errorMessage: webhookPayload.errorMessage,
-  });
-
-  sendJson(res, result.httpStatus, {
-    ...result,
-    signatureVerified: true,
-  });
 }
 
 // DELETE /api/smart-notifications/clear-simulated (verified admin only)

@@ -4,7 +4,7 @@ import {
   BellRing,
   CheckCircle2,
   Loader2,
-  MessageSquare,
+  Mail,
   PackageCheck,
   RefreshCw,
   ShieldCheck,
@@ -16,20 +16,20 @@ import type { User } from 'firebase/auth';
 import { db } from '../lib/firebase';
 import { formatDateShort } from '../lib/format';
 import type {
-  OrderSmsNotificationType,
+  OrderEmailNotificationType,
+  SmartEmailStatus,
   SmartNotificationLogEntry,
-  SmartSmsStatus,
 } from '../types/store';
 
 interface SmartStatusSummary {
   testMode: boolean;
   provider: string;
   channel: string;
-  exotelConfigured: boolean;
-  adminPhoneConfigured: boolean;
-  webhookSecretConfigured: boolean;
-  dltConfigured: boolean;
-  adminPhoneHint: string;
+  resendConfigured: boolean;
+  fromConfigured: boolean;
+  adminEmailConfigured: boolean;
+  adminEmailHint: string;
+  fromSender?: string;
   recordCount: number;
 }
 
@@ -38,21 +38,16 @@ interface Props {
   showToast: (msg: string) => void;
 }
 
-function maskPhoneForDisplay(raw: string): string {
+function maskEmailForDisplay(raw: string): string {
   const clean = String(raw || '').trim();
   if (!clean) return '—';
   if (clean.includes('*')) return clean;
-  const digits = clean.replace(/\D/g, '');
-  if (/^[6-9]\d{9}$/.test(digits)) {
-    return `+91${digits.slice(0, 2)}*****${digits.slice(-3)}`;
-  }
-  if (/^91[6-9]\d{9}$/.test(digits)) {
-    return `+${digits.slice(0, 4)}*****${digits.slice(-3)}`;
-  }
-  return clean.length <= 4 ? '***' : `${clean.slice(0, 2)}*****${clean.slice(-2)}`;
+  const [local, domain] = clean.split('@');
+  if (!local || !domain) return '***';
+  return `${local.slice(0, 2)}***@${domain}`;
 }
 
-function statusClass(status: SmartSmsStatus): string {
+function statusClass(status: SmartEmailStatus): string {
   if (status === 'sent' || status === 'simulated_sent') {
     return 'text-[#063729] font-semibold';
   }
@@ -66,7 +61,7 @@ function formatStatusLabel(status: string): string {
   return status.replace(/[_-]/g, ' ');
 }
 
-function formatNotificationTypeLabel(type?: OrderSmsNotificationType | string): string {
+function formatNotificationTypeLabel(type?: OrderEmailNotificationType | string): string {
   switch (type) {
     case 'order_placed':
       return 'Order Confirmed';
@@ -80,6 +75,25 @@ function formatNotificationTypeLabel(type?: OrderSmsNotificationType | string): 
       return type ? String(type).replace(/[_-]/g, ' ') : '—';
   }
 }
+
+const SIM_SAMPLE_ITEMS = [
+  {
+    name: 'Royal Alphonso Mangoes',
+    variant: '1 kg box',
+    quantity: 2,
+    unitPrice: 425,
+    gstRate: 0,
+    lineTotal: 850,
+  },
+  {
+    name: 'Cold-Pressed Gingelly Oil',
+    variant: '500 ml bottle',
+    quantity: 1,
+    unitPrice: 395,
+    gstRate: 5,
+    lineTotal: 395,
+  },
+];
 
 export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
   const [statusInfo, setStatusInfo] = useState<SmartStatusSummary | null>(null);
@@ -121,8 +135,8 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
         };
         if (Array.isArray(histData.records)) {
           histData.records.forEach((r) => {
-            const masked = maskPhoneForDisplay(
-              String(r.maskedCustomerPhone ?? r.customerPhone ?? '')
+            const masked = maskEmailForDisplay(
+              String(r.maskedCustomerEmail ?? r.customerEmail ?? '')
             );
             memoryLogs.push({
               id: String(r.orderId ?? ''),
@@ -130,21 +144,28 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               orderNumber: String(r.orderNumber ?? ''),
               userId: String(r.userId ?? ''),
               customerName: r.customerName ? String(r.customerName) : undefined,
-              customerPhone: masked,
-              maskedCustomerPhone: masked,
-              adminPhone: r.adminPhone ? String(r.adminPhone) : undefined,
+              customerEmail: masked,
+              maskedCustomerEmail: masked,
+              adminEmail: r.adminEmail ? String(r.adminEmail) : undefined,
               deliveryLocation: r.deliveryLocation ? String(r.deliveryLocation) : undefined,
               grandTotal: typeof r.grandTotal === 'number' ? r.grandTotal : undefined,
               notificationConsent: Boolean(r.notificationConsent),
-              notificationType: (r.notificationType as OrderSmsNotificationType) || 'order_placed',
-              adminSmsStatus: (r.adminSmsStatus as SmartSmsStatus) || 'pending',
-              adminSmsProviderId: r.adminSmsProviderId ? String(r.adminSmsProviderId) : undefined,
-              adminSmsError: r.adminSmsError ? String(r.adminSmsError) : undefined,
-              customerSmsStatus: (r.customerSmsStatus as SmartSmsStatus) || 'pending',
-              customerSmsProviderId: r.customerSmsProviderId
-                ? String(r.customerSmsProviderId)
+              notificationType: (r.notificationType as OrderEmailNotificationType) || 'order_placed',
+              adminEmailStatus: (r.adminEmailStatus as SmartEmailStatus) || 'pending',
+              adminEmailProviderId: r.adminEmailProviderId
+                ? String(r.adminEmailProviderId)
                 : undefined,
-              customerSmsError: r.customerSmsError ? String(r.customerSmsError) : undefined,
+              adminEmailError: r.adminEmailError ? String(r.adminEmailError) : undefined,
+              customerEmailStatus: (r.customerEmailStatus as SmartEmailStatus) || 'pending',
+              customerEmailProviderId: r.customerEmailProviderId
+                ? String(r.customerEmailProviderId)
+                : undefined,
+              customerEmailSubject: r.customerEmailSubject
+                ? String(r.customerEmailSubject)
+                : undefined,
+              customerEmailError: r.customerEmailError
+                ? String(r.customerEmailError)
+                : undefined,
               lastError: r.lastError ? String(r.lastError) : undefined,
               testMode: Boolean(r.testMode ?? true),
               updatedAt: r.updatedAt ? new Date(String(r.updatedAt)) : null,
@@ -162,8 +183,8 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
         snap.docs.forEach((d) => {
           const data = d.data() as Record<string, unknown>;
           const uAt = data.updatedAt as { toDate?: () => Date } | undefined;
-          const masked = maskPhoneForDisplay(
-            String(data.maskedCustomerPhone ?? data.customerPhone ?? '')
+          const masked = maskEmailForDisplay(
+            String(data.maskedCustomerEmail ?? data.customerEmail ?? '')
           );
           merged.set(d.id, {
             id: d.id,
@@ -171,30 +192,35 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
             orderNumber: String(data.orderNumber ?? d.id),
             userId: String(data.userId ?? ''),
             customerName: data.customerName ? String(data.customerName) : undefined,
-            customerPhone: masked,
-            maskedCustomerPhone: masked,
-            adminPhone: data.adminPhone ? String(data.adminPhone) : undefined,
+            customerEmail: masked,
+            maskedCustomerEmail: masked,
+            adminEmail: data.adminEmail ? String(data.adminEmail) : undefined,
             deliveryLocation: data.deliveryLocation ? String(data.deliveryLocation) : undefined,
             grandTotal: typeof data.grandTotal === 'number' ? data.grandTotal : undefined,
             notificationConsent: Boolean(data.notificationConsent),
-            notificationType: (data.notificationType as OrderSmsNotificationType) || 'order_placed',
-            adminSmsStatus: (data.adminSmsStatus as SmartSmsStatus) || 'pending',
-            adminSmsProviderId: data.adminSmsProviderId
-              ? String(data.adminSmsProviderId)
+            notificationType: (data.notificationType as OrderEmailNotificationType) || 'order_placed',
+            adminEmailStatus: (data.adminEmailStatus as SmartEmailStatus) || 'pending',
+            adminEmailProviderId: data.adminEmailProviderId
+              ? String(data.adminEmailProviderId)
               : undefined,
-            adminSmsError: data.adminSmsError ? String(data.adminSmsError) : undefined,
-            customerSmsStatus: (data.customerSmsStatus as SmartSmsStatus) || 'pending',
-            customerSmsProviderId: data.customerSmsProviderId
-              ? String(data.customerSmsProviderId)
+            adminEmailError: data.adminEmailError ? String(data.adminEmailError) : undefined,
+            customerEmailStatus: (data.customerEmailStatus as SmartEmailStatus) || 'pending',
+            customerEmailProviderId: data.customerEmailProviderId
+              ? String(data.customerEmailProviderId)
               : undefined,
-            customerSmsError: data.customerSmsError ? String(data.customerSmsError) : undefined,
+            customerEmailSubject: data.customerEmailSubject
+              ? String(data.customerEmailSubject)
+              : undefined,
+            customerEmailError: data.customerEmailError
+              ? String(data.customerEmailError)
+              : undefined,
             lastError: data.lastError ? String(data.lastError) : undefined,
             testMode: Boolean(data.testMode ?? true),
             updatedAt: uAt?.toDate ? uAt.toDate() : null,
           });
         });
       } catch {
-        // Firestore collection may not be deployed yet; live API history still displays cleanly
+        // Firestore rules update may still be pending deployment; live API history still displays cleanly
       }
 
       memoryLogs.forEach((entry) => {
@@ -255,7 +281,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
       setLogs((prev) => prev.filter((e) => !isSimulatedEntry(e.orderId, e.orderNumber)));
       setSimMessage({
         ok: true,
-        text: 'Cleared all simulated SMS test records. Real order notification logs are preserved.',
+        text: 'Cleared all simulated email test records. Real order notification logs are preserved.',
       });
       showToast('Simulated test history cleared');
     } catch {
@@ -266,10 +292,11 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
   };
 
   const runSimulation = async (
-    action: 'new_order' | 'packed' | 'out_for_delivery' | 'delivered' | 'duplicate_sms'
+    action: 'new_order' | 'packed' | 'out_for_delivery' | 'delivered' | 'duplicate_email'
   ) => {
     setSimBusy(true);
     setSimMessage(null);
+    const simEmail = user.email || 'customer.test@example.com';
     try {
       const idToken = await user.getIdToken();
       const headers = {
@@ -288,10 +315,18 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
             orderNumber,
             userId: user.uid,
             customerName: 'Aasim Test Customer',
-            customerPhone: '+91 98400 12345',
+            customerEmail: simEmail,
+            addressLine: '42 Cathedral Road, Gopalapuram',
             city: 'Kadayanallur',
             pincode: '627751',
-            grandTotal: 1245,
+            paymentMethod: 'cod',
+            paymentStatus: 'pending',
+            subtotal: 1245,
+            discount: 0,
+            gstTotal: 20,
+            deliveryFee: 0,
+            grandTotal: 1265,
+            items: SIM_SAMPLE_ITEMS,
             notificationConsent: true,
           }),
         });
@@ -308,14 +343,14 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
         setSimMessage({
           ok: Boolean(data.ok),
           text: data.ok
-            ? `Simulated new order ${orderNumber}: Admin SMS "${data.status}", Customer confirmation SMS "${data.customerStatus}". No real SMS was sent.`
+            ? `Simulated new order ${orderNumber}: Admin email "${data.status}", Customer Order Confirmation email "${data.customerStatus}". No live email was sent.`
             : data.error || 'Simulation failed.',
         });
-      } else if (action === 'duplicate_sms') {
+      } else if (action === 'duplicate_email') {
         if (!activeSimOrder) {
           setSimMessage({
             ok: false,
-            text: 'Click "1. Simulate Order Placed SMS" first to create a test order.',
+            text: 'Click "1. Simulate Order Confirmation Email" first to create a test order.',
           });
           return;
         }
@@ -328,10 +363,10 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               orderNumber: activeSimOrder.orderNumber,
               userId: user.uid,
               customerName: 'Aasim Test Customer',
-              customerPhone: '+91 98400 12345',
+              customerEmail: simEmail,
               city: 'Kadayanallur',
               pincode: '627751',
-              grandTotal: 1245,
+              grandTotal: 1265,
               notificationConsent: true,
             }),
           });
@@ -339,15 +374,13 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
             ok?: boolean;
             status?: string;
             customerStatus?: string;
-            duplicate?: boolean;
-            customerDuplicate?: boolean;
             error?: string;
           };
           setSimMessage({
             ok: Boolean(data.ok),
             text: data.ok
-              ? `Duplicate SMS guard verified for ${activeSimOrder.orderNumber}: Admin "${data.status}", Customer "${data.customerStatus}".`
-              : data.error || 'Duplicate SMS test failed.',
+              ? `Duplicate email guard verified for ${activeSimOrder.orderNumber}: Admin "${data.status}", Customer "${data.customerStatus}".`
+              : data.error || 'Duplicate email test failed.',
           });
         } else {
           const res = await fetch('/api/smart-notifications/order-status', {
@@ -358,33 +391,32 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               orderNumber: activeSimOrder.orderNumber,
               userId: user.uid,
               customerName: 'Aasim Test Customer',
-              customerPhone: '+91 98400 12345',
+              customerEmail: simEmail,
               previousStatus: 'placed',
               nextStatus: activeSimOrder.lastStatus,
               city: 'Kadayanallur',
               pincode: '627751',
-              grandTotal: 1245,
+              grandTotal: 1265,
               notificationConsent: true,
             }),
           });
           const data = (await res.json()) as {
             ok?: boolean;
             status?: string;
-            duplicate?: boolean;
             error?: string;
           };
           setSimMessage({
             ok: Boolean(data.ok),
             text: data.ok
-              ? `Duplicate SMS guard verified for ${activeSimOrder.orderNumber} (${formatNotificationTypeLabel(activeSimOrder.lastStatus === 'packed' ? 'order_packed' : activeSimOrder.lastStatus === 'delivered' ? 'order_delivered' : 'out_for_delivery')}): status "${data.status}".`
-              : data.error || 'Duplicate SMS test failed.',
+              ? `Duplicate email guard verified for ${activeSimOrder.orderNumber} (${formatNotificationTypeLabel(activeSimOrder.lastStatus === 'packed' ? 'order_packed' : activeSimOrder.lastStatus === 'delivered' ? 'order_delivered' : 'out_for_delivery')}): status "${data.status}".`
+              : data.error || 'Duplicate email test failed.',
           });
         }
       } else {
         if (!activeSimOrder) {
           setSimMessage({
             ok: false,
-            text: 'Click "1. Simulate Order Placed SMS" first to create a test order.',
+            text: 'Click "1. Simulate Order Confirmation Email" first to create a test order.',
           });
           return;
         }
@@ -397,12 +429,15 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
             orderNumber: activeSimOrder.orderNumber,
             userId: user.uid,
             customerName: 'Aasim Test Customer',
-            customerPhone: '+91 98400 12345',
-            previousStatus: activeSimOrder.lastStatus,
-            nextStatus: targetStatus,
+            customerEmail: simEmail,
+            addressLine: '42 Cathedral Road, Gopalapuram',
             city: 'Kadayanallur',
             pincode: '627751',
-            grandTotal: 1245,
+            paymentMethod: 'cod',
+            paymentStatus: targetStatus === 'delivered' ? 'paid' : 'pending',
+            grandTotal: 1265,
+            previousStatus: activeSimOrder.lastStatus,
+            nextStatus: targetStatus,
             notificationConsent: true,
           }),
         });
@@ -419,17 +454,17 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
         setSimMessage({
           ok: Boolean(data.ok),
           text: data.duplicate
-            ? `Duplicate SMS blocked for ${activeSimOrder.orderNumber} (status: ${data.status}).`
+            ? `Duplicate email blocked for ${activeSimOrder.orderNumber} (status: ${data.status}).`
             : data.ok
-            ? `Simulated ${formatNotificationTypeLabel(data.notificationType)} SMS for ${activeSimOrder.orderNumber} (status: ${data.status}). No real SMS was sent.`
-            : data.error || 'SMS status simulation failed.',
+            ? `Simulated ${formatNotificationTypeLabel(data.notificationType)} email for ${activeSimOrder.orderNumber} (status: ${data.status}). No live email was sent.`
+            : data.error || 'Email status simulation failed.',
         });
       }
       await loadData();
     } catch (err) {
       setSimMessage({
         ok: false,
-        text: err instanceof Error ? err.message : 'Unable to reach SMS notification API.',
+        text: err instanceof Error ? err.message : 'Unable to reach email notification API.',
       });
     } finally {
       setSimBusy(false);
@@ -438,7 +473,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
 
   return (
     <div className="space-y-6">
-      {/* Safe Test Mode Status */}
+      {/* Test Mode Status */}
       <div className="bg-white border border-[#E4DFD2] rounded-xl p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -447,56 +482,54 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
             </div>
             <div>
               <h2 className="font-display text-lg font-semibold text-[#063729]">
-                Order SMS Notifications (SMS Only)
+                Customer Order Email Notifications
               </h2>
               <p className="text-xs text-[#666E6A]">
-                Admin alert SMS on new orders · Customer SMS updates for Order Confirmed, Packed, Out for Delivery, and Delivered.
+                Branded emerald &amp; gold HTML emails via Resend for Order Confirmation, Packed, Out for Delivery, and Delivered.
               </p>
             </div>
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-xs font-medium whitespace-nowrap">
             <ShieldCheck className="w-3.5 h-3.5" />
-            Test Mode Active
+            {statusInfo?.testMode === false ? 'Live Mode Active' : 'Test Mode Active'}
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
           <div className="bg-[#FAF8F3] border border-[#EAE5D9] rounded-lg p-4">
-            <p className="text-xs text-[#666E6A] mb-1">SMS Provider</p>
+            <p className="text-xs text-[#666E6A] mb-1">Email Provider (Resend)</p>
             <p className="font-semibold text-[#063729]">
-              {statusInfo?.exotelConfigured ? 'Exotel Keys Set' : 'Empty (Simulated)'}
+              {statusInfo?.resendConfigured ? 'Resend API Key Set' : 'Not Configured (Simulated)'}
             </p>
             <p className="text-[11px] text-[#666E6A] mt-0.5">
-              Zero real SMS sent while Test Mode is ON
+              Zero live emails sent while Test Mode is ON
             </p>
           </div>
           <div className="bg-[#FAF8F3] border border-[#EAE5D9] rounded-lg p-4">
-            <p className="text-xs text-[#666E6A] mb-1">Admin Alert Number</p>
-            <p className="font-semibold text-[#063729] tabular-nums">
-              {statusInfo?.adminPhoneConfigured
-                ? statusInfo.adminPhoneHint
-                : 'Not configured'}
+            <p className="text-xs text-[#666E6A] mb-1">Admin Alert Email</p>
+            <p className="font-semibold text-[#063729] break-all text-xs sm:text-sm">
+              {statusInfo?.adminEmailHint || 'Not configured'}
             </p>
             <p className="text-[11px] text-[#666E6A] mt-0.5">
-              Masked for privacy · server-side env only
+              Server-side env only · idempotent dispatch
             </p>
           </div>
           <div className="bg-[#FAF8F3] border border-[#EAE5D9] rounded-lg p-4">
-            <p className="text-xs text-[#666E6A] mb-1">TRAI DLT &amp; Webhook Secret</p>
+            <p className="text-xs text-[#666E6A] mb-1">Sender Domain</p>
             <p className="font-semibold text-[#063729]">
-              {statusInfo?.dltConfigured ? 'DLT Templates Set' : 'Awaiting DLT Setup'}
+              {statusInfo?.fromConfigured ? 'Custom Domain Set' : 'Resend Sandbox Default'}
             </p>
-            <p className="text-[11px] text-[#666E6A] mt-0.5">
-              HMAC-SHA256 SMS webhook verification active
+            <p className="text-[11px] text-[#666E6A] mt-0.5 truncate">
+              {statusInfo?.fromSender || 'Set RESEND_FROM_EMAIL for custom domain'}
             </p>
           </div>
         </div>
 
-        {/* Interactive Test Mode SMS Simulator */}
+        {/* Interactive Test Mode Email Simulator */}
         <div className="bg-[#FAF8F3] border border-[#E4DFD2] rounded-lg p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold text-[#063729]">
-              Test Mode SMS Simulator (Zero Cost · No Live SMS Sent)
+              Test Mode Email Simulator (Safe Preview · No Live Email Sent)
             </p>
             {activeSimOrder && (
               <span className="text-[11px] font-mono text-[#666E6A]">
@@ -514,9 +547,9 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               {simBusy ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <MessageSquare className="w-3.5 h-3.5" />
+                <Mail className="w-3.5 h-3.5" />
               )}
-              1. Simulate Order Placed SMS
+              1. Simulate Order Confirmation Email
             </button>
             <button
               type="button"
@@ -525,7 +558,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#063729] text-[#063729] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
             >
               <PackageCheck className="w-3.5 h-3.5" />
-              2. Simulate Packed SMS
+              2. Simulate Packed Email
             </button>
             <button
               type="button"
@@ -534,7 +567,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#063729] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
             >
               <Truck className="w-3.5 h-3.5" />
-              3. Simulate Out for Delivery SMS
+              3. Simulate Out for Delivery Email
             </button>
             <button
               type="button"
@@ -543,16 +576,16 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#065F46] bg-white rounded-lg hover:bg-[#ECFDF5] disabled:opacity-50 cursor-pointer"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              4. Simulate Delivered SMS
+              4. Simulate Delivered Email
             </button>
             <button
               type="button"
               disabled={simBusy}
-              onClick={() => runSimulation('duplicate_sms')}
+              onClick={() => runSimulation('duplicate_email')}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#4B524F] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
             >
               <AlertCircle className="w-3.5 h-3.5" />
-              5. Test Duplicate SMS Guard
+              5. Test Duplicate Email Guard
             </button>
           </div>
           {simMessage && (
@@ -569,7 +602,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
         </div>
       </div>
 
-      {/* Notification History Table (SMS-only columns) */}
+      {/* Notification History Table (Email-only columns) */}
       <div className="bg-white border border-[#E4DFD2] rounded-xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#E4DFD2]">
           <div>
@@ -577,7 +610,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               Notification History
             </h3>
             <p className="text-xs text-[#666E6A]">
-              Order ID, masked customer mobile number, SMS statuses, notification type, date/time, and errors
+              Order ID, customer email, delivery statuses, notification type, date/time, and errors
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -607,9 +640,9 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
             <thead className="bg-[#F2EEE4] text-xs text-[#4B524F] uppercase">
               <tr>
                 <th className="px-4 py-3">Order ID</th>
-                <th className="px-4 py-3">Customer Mobile</th>
-                <th className="px-4 py-3">Admin SMS</th>
-                <th className="px-4 py-3">Customer SMS</th>
+                <th className="px-4 py-3">Customer Email</th>
+                <th className="px-4 py-3">Admin Email</th>
+                <th className="px-4 py-3">Customer Email Status</th>
                 <th className="px-4 py-3">Notification Type</th>
                 <th className="px-4 py-3">Date &amp; Time</th>
                 <th className="px-4 py-3">Error Details</th>
@@ -619,7 +652,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               {logs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-[#666E6A] text-xs">
-                    No SMS notifications logged yet. Run a Test Mode simulation above or place an order.
+                    No customer email notifications logged yet. Run a Test Mode simulation above or place an order.
                   </td>
                 </tr>
               ) : (
@@ -633,18 +666,18 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs text-[#353C39] tabular-nums whitespace-nowrap">
-                      {maskPhoneForDisplay(entry.maskedCustomerPhone || entry.customerPhone)}
+                    <td className="px-4 py-3 text-xs text-[#353C39] whitespace-nowrap">
+                      {maskEmailForDisplay(entry.maskedCustomerEmail || entry.customerEmail)}
                     </td>
                     <td
-                      className={`px-4 py-3 text-xs capitalize whitespace-nowrap ${statusClass(entry.adminSmsStatus)}`}
+                      className={`px-4 py-3 text-xs capitalize whitespace-nowrap ${statusClass(entry.adminEmailStatus)}`}
                     >
-                      {formatStatusLabel(entry.adminSmsStatus)}
+                      {formatStatusLabel(entry.adminEmailStatus)}
                     </td>
                     <td
-                      className={`px-4 py-3 text-xs capitalize whitespace-nowrap ${statusClass(entry.customerSmsStatus)}`}
+                      className={`px-4 py-3 text-xs capitalize whitespace-nowrap ${statusClass(entry.customerEmailStatus)}`}
                     >
-                      {formatStatusLabel(entry.customerSmsStatus)}
+                      {formatStatusLabel(entry.customerEmailStatus)}
                     </td>
                     <td className="px-4 py-3 text-xs text-[#063729] whitespace-nowrap">
                       {formatNotificationTypeLabel(entry.notificationType)}
@@ -655,7 +688,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                         : '—'}
                     </td>
                     <td className="px-4 py-3 text-xs text-[#B91C1C] max-w-xs truncate">
-                      {entry.lastError || entry.customerSmsError || entry.adminSmsError || '—'}
+                      {entry.lastError || entry.customerEmailError || entry.adminEmailError || '—'}
                     </td>
                   </tr>
                 ))

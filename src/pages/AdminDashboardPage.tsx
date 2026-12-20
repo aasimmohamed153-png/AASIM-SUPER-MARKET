@@ -367,13 +367,13 @@ export function AdminDashboardPage() {
       );
       showToast(`Order ${order.orderNumber} updated to ${nextStatus}`);
 
-      // Trigger Safe Test Mode Customer SMS update on transition into packed, out_for_delivery, or delivered
-      const smsStatuses: OrderStatus[] = ['packed', 'out_for_delivery', 'delivered'];
-      if (user && previousStatus !== nextStatus && smsStatuses.includes(nextStatus)) {
+      // Trigger Customer Email update (Safe Test Mode by default) on transition into packed, out_for_delivery, or delivered
+      const emailStatuses: OrderStatus[] = ['packed', 'out_for_delivery', 'delivered'];
+      if (user && previousStatus !== nextStatus && emailStatuses.includes(nextStatus)) {
         void (async () => {
           try {
             const idToken = await user.getIdToken();
-            const smsRes = await fetch('/api/smart-notifications/order-status', {
+            const emailRes = await fetch('/api/smart-notifications/order-status', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -384,54 +384,63 @@ export function AdminDashboardPage() {
                 orderNumber: order.orderNumber,
                 userId: order.userId,
                 customerName: order.customerName,
-                customerPhone: order.customerPhone,
-                previousStatus,
-                nextStatus,
+                customerEmail: order.customerEmail || '',
+                addressLine: order.addressLine,
                 city: order.city,
                 pincode: order.pincode,
+                paymentMethod: order.paymentMethod,
+                paymentStatus: nextStatus === 'delivered' ? 'paid' : order.paymentStatus,
+                subtotal: order.subtotal,
+                discount: order.discount,
+                gstTotal: order.gstTotal,
+                deliveryFee: order.deliveryFee,
                 grandTotal: order.grandTotal,
+                previousStatus,
+                nextStatus,
                 notificationConsent: Boolean(order.notificationConsent),
               }),
             });
-            const smsData = (await smsRes.json()) as {
+            const emailData = (await emailRes.json()) as {
               status?: string;
               notificationType?: string;
               duplicate?: boolean;
               testMode?: boolean;
               record?: Record<string, unknown>;
             };
-            const rec = smsData.record;
+            const rec = emailData.record;
             if (rec) {
-              const maskedPhone = String(rec.maskedCustomerPhone || '***').slice(0, 28);
+              const maskedEmail = String(rec.maskedCustomerEmail || '***').slice(0, 160);
               await setDoc(doc(db, 'smartNotificationLogs', order.id), {
                 orderId: order.id,
                 orderNumber: order.orderNumber,
                 userId: order.userId,
                 customerName: order.customerName.slice(0, 100),
-                customerPhone: maskedPhone,
-                maskedCustomerPhone: maskedPhone,
-                adminPhone: String(rec.adminPhone || '+9190*****000 (TEST)').slice(0, 40),
+                customerEmail: maskedEmail,
+                maskedCustomerEmail: maskedEmail,
+                adminEmail: String(rec.adminEmail || ADMIN_EMAIL).slice(0, 160),
                 deliveryLocation: String(rec.deliveryLocation || `${order.city} - ${order.pincode}`).slice(0, 120),
                 grandTotal: order.grandTotal,
                 notificationConsent: Boolean(order.notificationConsent),
-                notificationType: String(rec.notificationType || smsData.notificationType || 'order_packed'),
-                adminSmsStatus: String(rec.adminSmsStatus || 'pending'),
-                ...(rec.adminSmsProviderId ? { adminSmsProviderId: String(rec.adminSmsProviderId).slice(0, 120) } : {}),
-                ...(rec.adminSmsError ? { adminSmsError: String(rec.adminSmsError).slice(0, 400) } : {}),
-                customerSmsStatus: String(rec.customerSmsStatus || smsData.status || 'pending'),
-                ...(rec.customerSmsProviderId ? { customerSmsProviderId: String(rec.customerSmsProviderId).slice(0, 120) } : {}),
-                ...(rec.customerSmsError ? { customerSmsError: String(rec.customerSmsError).slice(0, 400) } : {}),
+                notificationType: String(rec.notificationType || emailData.notificationType || 'order_packed'),
+                adminEmailStatus: String(rec.adminEmailStatus || 'pending'),
+                ...(rec.adminEmailProviderId ? { adminEmailProviderId: String(rec.adminEmailProviderId).slice(0, 120) } : {}),
+                ...(rec.adminEmailError ? { adminEmailError: String(rec.adminEmailError).slice(0, 400) } : {}),
+                customerEmailStatus: String(rec.customerEmailStatus || emailData.status || 'pending'),
+                ...(rec.customerEmailProviderId ? { customerEmailProviderId: String(rec.customerEmailProviderId).slice(0, 120) } : {}),
+                ...(rec.customerEmailSubject ? { customerEmailSubject: String(rec.customerEmailSubject).slice(0, 200) } : {}),
+                ...(rec.customerEmailError ? { customerEmailError: String(rec.customerEmailError).slice(0, 400) } : {}),
                 ...(rec.lastError ? { lastError: String(rec.lastError).slice(0, 400) } : {}),
-                testMode: Boolean(smsData.testMode ?? true),
+                testMode: Boolean(emailData.testMode ?? true),
                 updatedAt: serverTimestamp(),
               });
             }
-            if (!smsData.duplicate) {
+            if (!emailData.duplicate) {
               const statusLabel = nextStatus.replace(/_/g, ' ');
+              const modeLabel = emailData.testMode === false ? 'Email' : 'Test Mode Email';
               showToast(
-                smsData.status === 'skipped_no_consent'
-                  ? `Order ${order.orderNumber} marked ${statusLabel} (SMS skipped: no customer consent)`
-                  : `Order ${order.orderNumber} marked ${statusLabel} · Test Mode SMS: ${smsData.status}`
+                emailData.status === 'skipped_no_consent'
+                  ? `Order ${order.orderNumber} marked ${statusLabel} (email skipped: no customer consent)`
+                  : `Order ${order.orderNumber} marked ${statusLabel} · ${modeLabel}: ${emailData.status}`
               );
             }
           } catch {
@@ -955,6 +964,7 @@ export function AdminDashboardPage() {
               {tab === 'inventory' && 'Catalog & Stock Inventory'}
               {tab === 'customers' && 'Registered Customers'}
               {tab === 'notifications' && 'New Order Email Alerts'}
+              {tab === 'smart_notifications' && 'Customer Email Notification History'}
               {tab === 'settings' && 'Storefront Settings'}
             </h1>
           </div>

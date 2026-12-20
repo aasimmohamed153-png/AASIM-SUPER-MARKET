@@ -347,10 +347,10 @@ export function CheckoutPage() {
           // Non-blocking: Cloud Function may have already created the idempotency log.
         }
 
-        // Fire Admin new-order SMS + Customer confirmation SMS in Safe Test Mode (never blocks or cancels order).
+        // Fire Customer Order Confirmation email via Resend (Safe Test Mode by default; never blocks or cancels order).
         try {
           const idToken = await user.getIdToken();
-          const smsRes = await fetch('/api/smart-notifications/new-order', {
+          const emailRes = await fetch('/api/smart-notifications/new-order', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -361,59 +361,71 @@ export function CheckoutPage() {
               orderNumber,
               userId: user.uid,
               customerName: values.customerName,
-              customerPhone: values.customerPhone,
+              customerEmail: user.email || '',
+              addressLine: values.addressLine,
               city: values.city,
               pincode: values.pincode,
+              paymentMethod: 'cod',
+              paymentStatus: 'pending',
+              ...(couponCodeSnapshot ? { couponCode: couponCodeSnapshot } : {}),
+              subtotal: totalsSnapshot.subtotal,
+              discount: totalsSnapshot.discount,
+              gstTotal: totalsSnapshot.gstTotal,
+              deliveryFee: totalsSnapshot.deliveryFee,
               grandTotal: totalsSnapshot.grandTotal,
+              orderDateIso,
+              items: orderItemsSnapshot,
               notificationConsent: Boolean(values.notificationConsent),
             }),
           });
-          const smsData = (await smsRes.json()) as {
+          const emailData = (await emailRes.json()) as {
             status?: string;
             customerStatus?: string;
             testMode?: boolean;
             record?: {
-              maskedCustomerPhone?: string;
-              adminPhone?: string;
+              maskedCustomerEmail?: string;
+              adminEmail?: string;
               deliveryLocation?: string;
               notificationType?: string;
-              adminSmsStatus?: string;
-              adminSmsProviderId?: string;
-              adminSmsError?: string;
-              customerSmsStatus?: string;
-              customerSmsProviderId?: string;
-              customerSmsError?: string;
+              adminEmailStatus?: string;
+              adminEmailProviderId?: string;
+              adminEmailError?: string;
+              customerEmailStatus?: string;
+              customerEmailProviderId?: string;
+              customerEmailSubject?: string;
+              customerEmailError?: string;
               lastError?: string;
             };
           };
-          const rec = smsData.record;
-          const fallbackMasked =
-            values.customerPhone.replace(/\D/g, '').length >= 10
-              ? `+91${values.customerPhone.replace(/\D/g, '').slice(-10, -8)}*****${values.customerPhone.replace(/\D/g, '').slice(-3)}`
-              : '***';
-          const maskedPhone = String(rec?.maskedCustomerPhone || fallbackMasked).slice(0, 28);
+          const rec = emailData.record;
+          const rawCustomerEmail = String(user.email || '').trim().toLowerCase();
+          const fallbackMaskedEmail = rawCustomerEmail.includes('@')
+            ? `${rawCustomerEmail.split('@')[0].slice(0, 2)}***@${rawCustomerEmail.split('@')[1]}`
+            : '***';
+          const maskedEmail = String(rec?.maskedCustomerEmail || fallbackMaskedEmail).slice(0, 160);
           await setDoc(doc(db, 'smartNotificationLogs', orderId), {
             orderId,
             orderNumber,
             userId: user.uid,
             customerName: values.customerName.slice(0, 100),
-            customerPhone: maskedPhone,
-            maskedCustomerPhone: maskedPhone,
-            adminPhone: String(rec?.adminPhone || '+9190*****000 (TEST)').slice(0, 40),
+            customerEmail: maskedEmail,
+            maskedCustomerEmail: maskedEmail,
+            adminEmail: String(rec?.adminEmail || ADMIN_EMAIL).slice(0, 160),
             deliveryLocation: String(rec?.deliveryLocation || `${values.city} - ${values.pincode}`).slice(0, 120),
             grandTotal: totalsSnapshot.grandTotal,
             notificationConsent: Boolean(values.notificationConsent),
             notificationType: rec?.notificationType || 'order_placed',
-            adminSmsStatus: rec?.adminSmsStatus || (smsRes.ok ? 'simulated_sent' : 'failed'),
-            ...(rec?.adminSmsProviderId ? { adminSmsProviderId: rec.adminSmsProviderId.slice(0, 120) } : {}),
-            ...(rec?.adminSmsError ? { adminSmsError: rec.adminSmsError.slice(0, 400) } : {}),
-            customerSmsStatus:
-              rec?.customerSmsStatus ||
-              (values.notificationConsent ? (smsRes.ok ? 'simulated_sent' : 'failed') : 'skipped_no_consent'),
-            ...(rec?.customerSmsProviderId ? { customerSmsProviderId: rec.customerSmsProviderId.slice(0, 120) } : {}),
-            ...(rec?.customerSmsError ? { customerSmsError: rec.customerSmsError.slice(0, 400) } : {}),
+            adminEmailStatus: rec?.adminEmailStatus || (emailRes.ok ? 'simulated_sent' : 'failed'),
+            ...(rec?.adminEmailProviderId ? { adminEmailProviderId: rec.adminEmailProviderId.slice(0, 120) } : {}),
+            ...(rec?.adminEmailError ? { adminEmailError: rec.adminEmailError.slice(0, 400) } : {}),
+            customerEmailStatus:
+              rec?.customerEmailStatus ||
+              (values.notificationConsent ? (emailRes.ok ? 'simulated_sent' : 'failed') : 'skipped_no_consent'),
+            ...(rec?.customerEmailProviderId ? { customerEmailProviderId: rec.customerEmailProviderId.slice(0, 120) } : {}),
+            ...(rec?.customerEmailSubject ? { customerEmailSubject: rec.customerEmailSubject.slice(0, 200) } : {}),
+            ...(rec?.customerEmailError ? { customerEmailError: rec.customerEmailError.slice(0, 400) } : {}),
             ...(rec?.lastError ? { lastError: rec.lastError.slice(0, 400) } : {}),
-            testMode: Boolean(smsData.testMode ?? true),
+            testMode: Boolean(emailData.testMode ?? true),
             updatedAt: serverTimestamp(),
           });
         } catch {
@@ -631,8 +643,8 @@ export function CheckoutPage() {
               />
               <span className="text-xs text-[#4B524F] leading-relaxed">
                 {language === 'ta'
-                  ? 'எனது ஆர்டர் உறுதிப்படுத்தல், பேக் செய்யப்பட்ட நிலை, டெலிவரிக்கு புறப்பட்ட நிலை மற்றும் டெலிவரி உறுதிப்படுத்தல் SMS அறிவிப்புகளை AASIM SUPER MARKET-இலிருந்து பெற சம்மதிக்கிறேன். (எப்போது வேண்டுமானாலும் நிறுத்தலாம்.)'
-                  : 'I consent to receive transactional order SMS updates (confirmation, packed, out for delivery, and delivered) from AASIM SUPER MARKET. You can opt out anytime.'}
+                  ? 'எனது ஆர்டர் உறுதிப்படுத்தல், பேக் செய்யப்பட்ட நிலை, டெலிவரிக்கு புறப்பட்ட நிலை மற்றும் டெலிவரி உறுதிப்படுத்தல் மின்னஞ்சல் (Email) அறிவிப்புகளை AASIM SUPER MARKET-இலிருந்து பெற சம்மதிக்கிறேன். (எப்போது வேண்டுமானாலும் நிறுத்தலாம்.)'
+                  : 'I consent to receive transactional order email updates (confirmation, packed, out for delivery, and delivered) from AASIM SUPER MARKET. You can opt out anytime.'}
               </span>
             </label>
           </div>
