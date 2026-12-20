@@ -22,11 +22,19 @@ import type {
 } from '../types/store';
 
 interface SmartStatusSummary {
+  enabled?: boolean;
+  disabled?: boolean;
   testMode: boolean;
   provider: string;
   channel: string;
   resendConfigured: boolean;
   fromConfigured: boolean;
+  isSandboxFrom?: boolean;
+  senderDomain?: string;
+  senderDomainVerified?: boolean;
+  senderDomainStatus?: string;
+  productionReady?: boolean;
+  configIssues?: string[];
   adminEmailConfigured: boolean;
   adminEmailHint: string;
   fromSender?: string;
@@ -471,9 +479,11 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
     }
   };
 
+  const notificationsEnabled = statusInfo?.enabled === true;
+
   return (
     <div className="space-y-6">
-      {/* Test Mode Status */}
+      {/* Status Summary */}
       <div className="bg-white border border-[#E4DFD2] rounded-xl p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -485,24 +495,42 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                 Customer Order Email Notifications
               </h2>
               <p className="text-xs text-[#666E6A]">
-                Branded emerald &amp; gold HTML emails via Resend for Order Confirmation, Packed, Out for Delivery, and Delivered.
+                {notificationsEnabled
+                  ? 'Branded emerald & gold HTML emails via Resend for Order Confirmation, Packed, Out for Delivery, and Delivered.'
+                  : 'Automatic customer email notifications and Resend delivery are currently disabled. Order placement and status updates continue normally.'}
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0] text-xs font-medium whitespace-nowrap">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap ${
+              notificationsEnabled
+                ? 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]'
+                : 'bg-[#F3F4F6] text-[#4B5563] border-[#D1D5DB]'
+            }`}
+          >
             <ShieldCheck className="w-3.5 h-3.5" />
-            {statusInfo?.testMode === false ? 'Live Mode Active' : 'Test Mode Active'}
+            {!notificationsEnabled
+              ? 'Email Notifications Disabled'
+              : statusInfo?.testMode === false
+              ? 'Live Mode Active'
+              : 'Test Mode Active'}
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
           <div className="bg-[#FAF8F3] border border-[#EAE5D9] rounded-lg p-4">
-            <p className="text-xs text-[#666E6A] mb-1">Email Provider (Resend)</p>
-            <p className="font-semibold text-[#063729]">
-              {statusInfo?.resendConfigured ? 'Resend API Key Set' : 'Not Configured (Simulated)'}
+            <p className="text-xs text-[#666E6A] mb-1">Email Delivery (Resend)</p>
+            <p className={`font-semibold ${notificationsEnabled ? 'text-[#063729]' : 'text-[#4B5563]'}`}>
+              {!notificationsEnabled
+                ? 'Disabled'
+                : statusInfo?.resendConfigured
+                ? 'Resend API Key Set'
+                : 'Not Configured (Simulated)'}
             </p>
             <p className="text-[11px] text-[#666E6A] mt-0.5">
-              Zero live emails sent while Test Mode is ON
+              {!notificationsEnabled
+                ? 'No Resend delivery attempts are made'
+                : 'Zero live emails sent while Test Mode is ON'}
             </p>
           </div>
           <div className="bg-[#FAF8F3] border border-[#EAE5D9] rounded-lg p-4">
@@ -511,95 +539,139 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               {statusInfo?.adminEmailHint || 'Not configured'}
             </p>
             <p className="text-[11px] text-[#666E6A] mt-0.5">
-              Server-side env only · idempotent dispatch
+              {!notificationsEnabled
+                ? 'No automatic alerts sent'
+                : 'Server-side env only · idempotent dispatch'}
             </p>
           </div>
           <div className="bg-[#FAF8F3] border border-[#EAE5D9] rounded-lg p-4">
             <p className="text-xs text-[#666E6A] mb-1">Sender Domain</p>
-            <p className="font-semibold text-[#063729]">
-              {statusInfo?.fromConfigured ? 'Custom Domain Set' : 'Resend Sandbox Default'}
+            <p
+              className={`font-semibold ${
+                !notificationsEnabled
+                  ? 'text-[#4B5563]'
+                  : statusInfo?.senderDomainVerified
+                  ? 'text-[#063729]'
+                  : statusInfo?.isSandboxFrom
+                  ? 'text-[#B91C1C]'
+                  : 'text-[#92400E]'
+              }`}
+            >
+              {!notificationsEnabled
+                ? 'Not Required'
+                : statusInfo?.senderDomainVerified
+                ? 'Verified in Resend'
+                : statusInfo?.isSandboxFrom
+                ? 'Sandbox Blocked'
+                : statusInfo?.fromConfigured
+                ? 'Not Verified'
+                : 'Not Configured'}
             </p>
             <p className="text-[11px] text-[#666E6A] mt-0.5 truncate">
-              {statusInfo?.fromSender || 'Set RESEND_FROM_EMAIL for custom domain'}
+              {!notificationsEnabled
+                ? 'No custom domain needed while disabled'
+                : statusInfo?.fromSender || statusInfo?.senderDomain || 'Set verified RESEND_FROM_EMAIL'}
             </p>
           </div>
         </div>
 
-        {/* Interactive Test Mode Email Simulator */}
-        <div className="bg-[#FAF8F3] border border-[#E4DFD2] rounded-lg p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-[#063729]">
-              Test Mode Email Simulator (Safe Preview · No Live Email Sent)
+        {notificationsEnabled && statusInfo?.configIssues && statusInfo.configIssues.length > 0 && (
+          <div className="bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] rounded-lg p-3.5 text-xs space-y-1">
+            <p className="font-semibold">Production Email Safety Check — Delivery Blocked</p>
+            {statusInfo.configIssues.map((issue, i) => (
+              <p key={i} className="leading-relaxed">
+                • {issue}
+              </p>
+            ))}
+          </div>
+        )}
+
+        {!notificationsEnabled ? (
+          <div className="bg-[#FAF8F3] border border-[#E4DFD2] rounded-lg p-4 text-xs text-[#4B524F] leading-relaxed">
+            <p className="font-semibold text-[#063729] mb-1">
+              Email notifications are safely turned off
             </p>
-            {activeSimOrder && (
-              <span className="text-[11px] font-mono text-[#666E6A]">
-                Active test order: {activeSimOrder.orderNumber}
-              </span>
+            <p>
+              Orders and status updates (Placed, Packed, Out for Delivery, Delivered) continue saving normally in Firestore with customer email addresses preserved. Historical notification logs remain viewable below.
+            </p>
+          </div>
+        ) : (
+          /* Interactive Test Mode Email Simulator */
+          <div className="bg-[#FAF8F3] border border-[#E4DFD2] rounded-lg p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[#063729]">
+                Test Mode Email Simulator (Safe Preview · No Live Email Sent)
+              </p>
+              {activeSimOrder && (
+                <span className="text-[11px] font-mono text-[#666E6A]">
+                  Active test order: {activeSimOrder.orderNumber}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={simBusy}
+                onClick={() => runSimulation('new_order')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#063729] text-white rounded-lg hover:bg-[#0B4F3B] disabled:opacity-50 cursor-pointer"
+              >
+                {simBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Mail className="w-3.5 h-3.5" />
+                )}
+                1. Simulate Order Confirmation Email
+              </button>
+              <button
+                type="button"
+                disabled={simBusy}
+                onClick={() => runSimulation('packed')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#063729] text-[#063729] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
+              >
+                <PackageCheck className="w-3.5 h-3.5" />
+                2. Simulate Packed Email
+              </button>
+              <button
+                type="button"
+                disabled={simBusy}
+                onClick={() => runSimulation('out_for_delivery')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#063729] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
+              >
+                <Truck className="w-3.5 h-3.5" />
+                3. Simulate Out for Delivery Email
+              </button>
+              <button
+                type="button"
+                disabled={simBusy}
+                onClick={() => runSimulation('delivered')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#065F46] bg-white rounded-lg hover:bg-[#ECFDF5] disabled:opacity-50 cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                4. Simulate Delivered Email
+              </button>
+              <button
+                type="button"
+                disabled={simBusy}
+                onClick={() => runSimulation('duplicate_email')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#4B524F] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
+              >
+                <AlertCircle className="w-3.5 h-3.5" />
+                5. Test Duplicate Email Guard
+              </button>
+            </div>
+            {simMessage && (
+              <p
+                className={`text-xs px-3.5 py-2.5 rounded-lg border ${
+                  simMessage.ok
+                    ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                    : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                }`}
+              >
+                {simMessage.text}
+              </p>
             )}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={simBusy}
-              onClick={() => runSimulation('new_order')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#063729] text-white rounded-lg hover:bg-[#0B4F3B] disabled:opacity-50 cursor-pointer"
-            >
-              {simBusy ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Mail className="w-3.5 h-3.5" />
-              )}
-              1. Simulate Order Confirmation Email
-            </button>
-            <button
-              type="button"
-              disabled={simBusy}
-              onClick={() => runSimulation('packed')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#063729] text-[#063729] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
-            >
-              <PackageCheck className="w-3.5 h-3.5" />
-              2. Simulate Packed Email
-            </button>
-            <button
-              type="button"
-              disabled={simBusy}
-              onClick={() => runSimulation('out_for_delivery')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#063729] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
-            >
-              <Truck className="w-3.5 h-3.5" />
-              3. Simulate Out for Delivery Email
-            </button>
-            <button
-              type="button"
-              disabled={simBusy}
-              onClick={() => runSimulation('delivered')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#065F46] bg-white rounded-lg hover:bg-[#ECFDF5] disabled:opacity-50 cursor-pointer"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              4. Simulate Delivered Email
-            </button>
-            <button
-              type="button"
-              disabled={simBusy}
-              onClick={() => runSimulation('duplicate_email')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#4B524F] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
-            >
-              <AlertCircle className="w-3.5 h-3.5" />
-              5. Test Duplicate Email Guard
-            </button>
-          </div>
-          {simMessage && (
-            <p
-              className={`text-xs px-3.5 py-2.5 rounded-lg border ${
-                simMessage.ok
-                  ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                  : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
-              }`}
-            >
-              {simMessage.text}
-            </p>
-          )}
-        </div>
+        )}
       </div>
 
       {/* Notification History Table (Email-only columns) */}
@@ -652,7 +724,9 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               {logs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-[#666E6A] text-xs">
-                    No customer email notifications logged yet. Run a Test Mode simulation above or place an order.
+                    {notificationsEnabled
+                      ? 'No customer email notifications logged yet. Run a Test Mode simulation above or place an order.'
+                      : 'No notification history records found. Email notifications are currently disabled.'}
                   </td>
                 </tr>
               ) : (
@@ -687,7 +761,10 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                         ? `${formatDateShort(entry.updatedAt)} · ${entry.updatedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
                         : '—'}
                     </td>
-                    <td className="px-4 py-3 text-xs text-[#B91C1C] max-w-xs truncate">
+                    <td
+                      className="px-4 py-3 text-xs text-[#B91C1C] max-w-xs truncate"
+                      title={entry.lastError || entry.customerEmailError || entry.adminEmailError || undefined}
+                    >
                       {entry.lastError || entry.customerEmailError || entry.adminEmailError || '—'}
                     </td>
                   </tr>

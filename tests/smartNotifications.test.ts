@@ -6,6 +6,10 @@ import {
   getCustomerOrderEmailCopy,
 } from '../server/emailTemplate.js';
 import {
+  clearResendVerificationCacheForTests,
+  verifyResendSenderDomain,
+} from '../server/handlers.js';
+import {
   clearSimulatedRecords,
   formatMaskedEmail,
   getSmartNotificationConfig,
@@ -20,18 +24,89 @@ import {
 
 beforeEach(() => {
   resetSmartNotificationStoreForTests();
+  clearResendVerificationCacheForTests();
+  process.env.EMAIL_NOTIFICATIONS_ENABLED = 'true';
 });
 
-describe('ASM Customer Order Email Notification System (Email Only · Safe Test Mode)', () => {
-  it('stays strictly in Test Mode by default and exposes email-only Resend status summary', () => {
+describe('ASM Customer Order Email Notification System (Disabled by Default)', () => {
+  it('disables all Resend delivery and verification calls when EMAIL_NOTIFICATIONS_ENABLED is unset or false', async () => {
+    const prevEnabled = process.env.EMAIL_NOTIFICATIONS_ENABLED;
+    const prevNodeEnv = process.env.NODE_ENV;
+    const origFetch = globalThis.fetch;
+    let fetchCalls = 0;
+
+    try {
+      delete process.env.EMAIL_NOTIFICATIONS_ENABLED;
+      process.env.NODE_ENV = 'production';
+      globalThis.fetch = (async () => {
+        fetchCalls += 1;
+        return new Response('{}', { status: 500 });
+      }) as typeof fetch;
+
+      const cfg = getSmartNotificationConfig();
+      assert.equal(cfg.enabled, false);
+
+      const summary = await getSmartNotificationStatusSummary(true);
+      assert.equal(summary.enabled, false);
+      assert.equal(summary.disabled, true);
+      assert.equal(summary.productionReady, false);
+      assert.equal(summary.senderDomainStatus, 'disabled');
+      assert.deepEqual(summary.configIssues, []);
+
+      const verifyRes = await verifyResendSenderDomain({ forceRefresh: true });
+      assert.equal(verifyRes.ready, false);
+      assert.equal(verifyRes.status, 'disabled');
+      assert.deepEqual(verifyRes.issues, []);
+
+      const newOrderRes = await triggerNewOrderEmailNotifications({
+        orderId: 'ord_disabled_1',
+        orderNumber: 'ASM-DIS-1',
+        userId: 'user_d1',
+        customerName: 'Asha',
+        customerEmail: 'asha@example.com',
+        city: 'Kadayanallur',
+        pincode: '627751',
+        grandTotal: 500,
+        notificationConsent: true,
+      });
+      assert.equal(newOrderRes.ok, true);
+      assert.equal(newOrderRes.status, 'disabled');
+      assert.equal(newOrderRes.customerStatus, 'disabled');
+      assert.equal(newOrderRes.record.maskedCustomerEmail, 'as***@example.com');
+
+      const statusRes = await triggerOrderStatusCustomerEmail({
+        orderId: 'ord_disabled_1',
+        orderNumber: 'ASM-DIS-1',
+        customerName: 'Asha',
+        customerEmail: 'asha@example.com',
+        previousStatus: 'placed',
+        nextStatus: 'packed',
+        grandTotal: 500,
+        notificationConsent: true,
+      });
+      assert.equal(statusRes.ok, true);
+      assert.equal(statusRes.status, 'disabled');
+      assert.equal(fetchCalls, 0);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevEnabled === undefined) delete process.env.EMAIL_NOTIFICATIONS_ENABLED;
+      else process.env.EMAIL_NOTIFICATIONS_ENABLED = prevEnabled;
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+    }
+  });
+
+  it('defaults to Test Mode in non-production when explicitly enabled and exposes email-only Resend status summary', async () => {
     const cfg = getSmartNotificationConfig();
+    assert.equal(cfg.enabled, true);
     assert.equal(cfg.testMode, true);
     assert.equal(cfg.provider, 'resend');
 
-    const summary = getSmartNotificationStatusSummary(true);
+    const summary = await getSmartNotificationStatusSummary(true);
     assert.equal(summary.channel, 'email_only');
     assert.equal(summary.provider, 'resend');
     assert.equal(summary.testMode, true);
+    assert.equal(summary.productionReady, false);
     assert.equal('exotelConfigured' in summary, false);
     assert.equal('adminPhoneConfigured' in summary, false);
     assert.equal('dltConfigured' in summary, false);
@@ -354,5 +429,174 @@ describe('ASM Customer Order Email Notification System (Email Only · Safe Test 
     const remaining = listSmartNotificationRecords();
     assert.equal(remaining.length, 1);
     assert.equal(remaining[0].orderId, 'ord_real_1');
+  });
+
+  it('defaults to live mode in production (NODE_ENV=production) and blocks delivery when config or sender domain is unverified', async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevTestMode = process.env.NOTIFICATION_TEST_MODE;
+    const prevApiKey = process.env.RESEND_API_KEY;
+    const prevFrom = process.env.RESEND_FROM_EMAIL;
+    const prevAdmin = process.env.ADMIN_EMAIL;
+    const origFetch = globalThis.fetch;
+
+    let emailSendCalls = 0;
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.NOTIFICATION_TEST_MODE;
+      delete process.env.RESEND_API_KEY;
+      delete process.env.RESEND_FROM_EMAIL;
+      process.env.ADMIN_EMAIL = 'aasim.mohamed153@gmail.com';
+
+      assert.equal(getSmartNotificationConfig().testMode, false);
+
+      // 1. Missing RESEND_API_KEY & RESEND_FROM_EMAIL
+      const missingRes = await triggerOrderStatusCustomerEmail({
+        orderId: 'ord_prod_1',
+        orderNumber: 'ASM-PROD-1',
+        customerName: 'Asha',
+        customerEmail: 'asha@example.com',
+        previousStatus: 'placed',
+        nextStatus: 'packed',
+        grandTotal: 500,
+        notificationConsent: true,
+      });
+      assert.equal(missingRes.ok, false);
+      assert.equal(missingRes.blockedByConfig, true);
+      assert.equal(missingRes.status, 'failed');
+      assert.match(missingRes.error || '', /RESEND_API_KEY/);
+
+      // 2. Sandbox sender onboarding@resend.dev blocked for customer emails
+      process.env.RESEND_API_KEY = 're_test_dummy_key';
+      process.env.RESEND_FROM_EMAIL = 'AASIM SUPER MARKET <onboarding@resend.dev>';
+      clearResendVerificationCacheForTests();
+      const sandboxCheck = await verifyResendSenderDomain({ forceRefresh: true });
+      assert.equal(sandboxCheck.ready, false);
+      assert.equal(sandboxCheck.status, 'sandbox_sender_blocked');
+
+      globalThis.fetch = (async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.endsWith('/emails')) {
+          emailSendCalls += 1;
+          return new Response(JSON.stringify({ id: 'email_live_1' }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }) as typeof fetch;
+
+      const sandboxRes = await triggerOrderStatusCustomerEmail({
+        orderId: 'ord_prod_2',
+        orderNumber: 'ASM-PROD-2',
+        customerName: 'Asha',
+        customerEmail: 'asha@example.com',
+        previousStatus: 'placed',
+        nextStatus: 'packed',
+        grandTotal: 500,
+        notificationConsent: true,
+      });
+      assert.equal(sandboxRes.ok, false);
+      assert.equal(sandboxRes.blockedByConfig, true);
+      assert.equal(emailSendCalls, 0);
+      assert.match(sandboxRes.error || '', /onboarding@resend\.dev/);
+
+      // 3. Custom domain NOT verified in Resend -> blocked before POST /emails
+      process.env.RESEND_FROM_EMAIL = 'AASIM SUPER MARKET <orders@aasimsupermarket.in>';
+      clearResendVerificationCacheForTests();
+      globalThis.fetch = (async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.endsWith('/domains')) {
+          return new Response(
+            JSON.stringify({ data: [{ name: 'aasimsupermarket.in', status: 'pending' }] }),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith('/emails')) {
+          emailSendCalls += 1;
+          return new Response(JSON.stringify({ id: 'should_not_send' }), { status: 200 });
+        }
+        return new Response('{}', { status: 404 });
+      }) as typeof fetch;
+
+      const unverifiedRes = await triggerOrderStatusCustomerEmail({
+        orderId: 'ord_prod_3',
+        orderNumber: 'ASM-PROD-3',
+        customerName: 'Asha',
+        customerEmail: 'asha@example.com',
+        previousStatus: 'placed',
+        nextStatus: 'packed',
+        grandTotal: 500,
+        notificationConsent: true,
+      });
+      assert.equal(unverifiedRes.ok, false);
+      assert.equal(unverifiedRes.blockedByConfig, true);
+      assert.equal(emailSendCalls, 0);
+      assert.match(unverifiedRes.error || '', /pending/);
+
+      // 4. Restricted sending-only API key -> cannot confirm domain, blocked safely
+      clearResendVerificationCacheForTests();
+      globalThis.fetch = (async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.endsWith('/domains')) {
+          return new Response(
+            JSON.stringify({ name: 'restricted_api_key', message: 'API key is restricted to only send emails' }),
+            { status: 401 }
+          );
+        }
+        emailSendCalls += 1;
+        return new Response('{}', { status: 200 });
+      }) as typeof fetch;
+
+      const restrictedCheck = await verifyResendSenderDomain({ forceRefresh: true });
+      assert.equal(restrictedCheck.ready, false);
+      assert.equal(restrictedCheck.status, 'api_key_restricted');
+      assert.equal(emailSendCalls, 0);
+
+      // 5. Verified domain -> live Resend POST /emails called once with Idempotency-Key
+      clearResendVerificationCacheForTests();
+      let seenIdempotencyKey = '';
+      globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/domains')) {
+          return new Response(
+            JSON.stringify({ data: [{ name: 'aasimsupermarket.in', status: 'verified' }] }),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith('/emails')) {
+          emailSendCalls += 1;
+          const headers = (init?.headers || {}) as Record<string, string>;
+          seenIdempotencyKey = headers['Idempotency-Key'] || '';
+          return new Response(JSON.stringify({ id: 'resend_verified_123' }), { status: 200 });
+        }
+        return new Response('{}', { status: 404 });
+      }) as typeof fetch;
+
+      const sentRes = await triggerOrderStatusCustomerEmail({
+        orderId: 'ord_prod_4',
+        orderNumber: 'ASM-PROD-4',
+        customerName: 'Asha',
+        customerEmail: 'asha@example.com',
+        previousStatus: 'placed',
+        nextStatus: 'packed',
+        grandTotal: 500,
+        notificationConsent: true,
+      });
+      assert.equal(sentRes.ok, true);
+      assert.equal(sentRes.status, 'sent');
+      assert.equal(sentRes.providerId, 'resend_verified_123');
+      assert.equal(emailSendCalls, 1);
+      assert.equal(seenIdempotencyKey, 'aasim-customer-ord_prod_4-order_packed');
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+      if (prevTestMode === undefined) delete process.env.NOTIFICATION_TEST_MODE;
+      else process.env.NOTIFICATION_TEST_MODE = prevTestMode;
+      if (prevApiKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = prevApiKey;
+      if (prevFrom === undefined) delete process.env.RESEND_FROM_EMAIL;
+      else process.env.RESEND_FROM_EMAIL = prevFrom;
+      if (prevAdmin === undefined) delete process.env.ADMIN_EMAIL;
+      else process.env.ADMIN_EMAIL = prevAdmin;
+      clearResendVerificationCacheForTests();
+    }
   });
 });

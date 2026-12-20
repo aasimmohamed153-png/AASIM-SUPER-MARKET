@@ -6,7 +6,6 @@ import {
   limit,
   query,
   serverTimestamp,
-  setDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { CheckCircle2, CreditCard, MapPin, Truck } from 'lucide-react';
@@ -17,7 +16,7 @@ import { z } from 'zod';
 import { ResilientImage } from '../components/ResilientImage';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
-import { ADMIN_EMAIL, OperationType, db, handleFirestoreError } from '../lib/firebase';
+import { OperationType, db, handleFirestoreError } from '../lib/firebase';
 import { formatINR } from '../lib/format';
 import { Address, PaymentMethod } from '../types/store';
 
@@ -178,7 +177,7 @@ export function CheckoutPage() {
     try {
       const orderId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const orderNumber = `ASM-${String(Date.now()).slice(-6)}`;
-      const commitOrderBatch = async (includeConsentFields: boolean) => {
+      const commitOrderBatch = async () => {
         const batch = writeBatch(db);
         const orderRef = doc(db, 'orders', orderId);
         batch.set(orderRef, {
@@ -201,12 +200,6 @@ export function CheckoutPage() {
           grandTotal: totals.grandTotal,
           itemCount: totals.itemCount,
           trackingNote: 'Awaiting dispatch preparation',
-          ...(includeConsentFields
-            ? {
-                notificationConsent: Boolean(values.notificationConsent),
-                ...(values.notificationConsent ? { notificationConsentAt: serverTimestamp() } : {}),
-              }
-            : {}),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -228,40 +221,11 @@ export function CheckoutPage() {
         await batch.commit();
       };
 
-      const orderItemsSnapshot = cart.map((item) => ({
-        name: item.name.slice(0, 140),
-        variant: item.variant.slice(0, 60),
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        gstRate: item.gstRate,
-        lineTotal: item.unitPrice * item.quantity,
-      }));
       const totalsSnapshot = { ...totals };
-      const couponCodeSnapshot = appliedCoupon?.code;
-      const orderDateIso = new Date().toISOString();
-
-      try {
-        await commitOrderBatch(true);
-      } catch (commitErr) {
-        const errCode =
-          typeof commitErr === 'object' && commitErr !== null && 'code' in commitErr
-            ? String((commitErr as { code?: unknown }).code || '')
-            : '';
-        const errMsg = commitErr instanceof Error ? commitErr.message : String(commitErr);
-        const isPermDenied =
-          errCode === 'permission-denied' ||
-          /permission[-_ ]denied|missing or insufficient permissions/i.test(errMsg);
-        if (isPermDenied) {
-          console.warn(
-            '[Checkout] Initial order write denied by Firestore rules; retrying without optional notificationConsent fields. Deploy updated firestore.rules to persist consent directly on orders.'
-          );
-          await commitOrderBatch(false);
-        } else {
-          throw commitErr;
-        }
-      }
+      await commitOrderBatch();
 
       // Order is now safely committed in Firestore; confirm immediately to the customer.
+      // Email notifications are disabled — customerEmail remains saved on the order document.
       setConfirmedOrder({
         orderNumber,
         grandTotal: totalsSnapshot.grandTotal,
@@ -269,169 +233,6 @@ export function CheckoutPage() {
         city: values.city,
       });
       clearCart();
-
-      // Fire real-time admin email notification (never blocks, cancels, or deletes the order).
-      void (async () => {
-        let logStatus: 'sent' | 'failed' | 'skipped' = 'failed';
-        let recipient = ADMIN_EMAIL;
-        let providerId = '';
-        let errorMessage = '';
-        try {
-          const idToken = await user.getIdToken();
-          const res = await fetch('/api/notifications/new-order', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${idToken}`,
-            },
-            body: JSON.stringify({
-              orderId,
-              orderNumber,
-              userId: user.uid,
-              customerName: values.customerName,
-              customerEmail: user.email || '',
-              customerPhone: values.customerPhone,
-              addressLine: values.addressLine,
-              city: values.city,
-              pincode: values.pincode,
-              paymentMethod: 'cod',
-              paymentStatus: 'pending',
-              ...(couponCodeSnapshot ? { couponCode: couponCodeSnapshot } : {}),
-              subtotal: totalsSnapshot.subtotal,
-              discount: totalsSnapshot.discount,
-              gstTotal: totalsSnapshot.gstTotal,
-              deliveryFee: totalsSnapshot.deliveryFee,
-              grandTotal: totalsSnapshot.grandTotal,
-              orderDateIso,
-              items: orderItemsSnapshot,
-            }),
-          });
-          const data = (await res.json()) as {
-            status?: 'sent' | 'failed' | 'skipped';
-            recipient?: string;
-            providerId?: string;
-            error?: string;
-          };
-          if (data.recipient) recipient = data.recipient;
-          if (data.providerId) providerId = data.providerId;
-          if (data.status === 'sent' || data.status === 'skipped') {
-            logStatus = data.status;
-          } else {
-            logStatus = 'failed';
-            errorMessage = data.error || `HTTP ${res.status}`;
-          }
-        } catch (notifyErr) {
-          logStatus = 'failed';
-          errorMessage =
-            notifyErr instanceof Error
-              ? notifyErr.message
-              : 'Notification service unreachable.';
-        }
-
-        // Record email delivery outcome for admin audit trail (create-only for customer).
-        try {
-          await setDoc(doc(db, 'notificationLogs', orderId), {
-            orderId,
-            orderNumber,
-            userId: user.uid,
-            recipient: recipient.slice(0, 160),
-            status: logStatus,
-            channel: 'server_api',
-            ...(providerId ? { providerId: providerId.slice(0, 120) } : {}),
-            ...(errorMessage ? { errorMessage: errorMessage.slice(0, 400) } : {}),
-            attempts: 1,
-            ...(logStatus === 'sent' ? { sentAt: serverTimestamp() } : {}),
-            updatedAt: serverTimestamp(),
-          });
-        } catch {
-          // Non-blocking: Cloud Function may have already created the idempotency log.
-        }
-
-        // Fire Customer Order Confirmation email via Resend (Safe Test Mode by default; never blocks or cancels order).
-        try {
-          const idToken = await user.getIdToken();
-          const emailRes = await fetch('/api/smart-notifications/new-order', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${idToken}`,
-            },
-            body: JSON.stringify({
-              orderId,
-              orderNumber,
-              userId: user.uid,
-              customerName: values.customerName,
-              customerEmail: user.email || '',
-              addressLine: values.addressLine,
-              city: values.city,
-              pincode: values.pincode,
-              paymentMethod: 'cod',
-              paymentStatus: 'pending',
-              ...(couponCodeSnapshot ? { couponCode: couponCodeSnapshot } : {}),
-              subtotal: totalsSnapshot.subtotal,
-              discount: totalsSnapshot.discount,
-              gstTotal: totalsSnapshot.gstTotal,
-              deliveryFee: totalsSnapshot.deliveryFee,
-              grandTotal: totalsSnapshot.grandTotal,
-              orderDateIso,
-              items: orderItemsSnapshot,
-              notificationConsent: Boolean(values.notificationConsent),
-            }),
-          });
-          const emailData = (await emailRes.json()) as {
-            status?: string;
-            customerStatus?: string;
-            testMode?: boolean;
-            record?: {
-              maskedCustomerEmail?: string;
-              adminEmail?: string;
-              deliveryLocation?: string;
-              notificationType?: string;
-              adminEmailStatus?: string;
-              adminEmailProviderId?: string;
-              adminEmailError?: string;
-              customerEmailStatus?: string;
-              customerEmailProviderId?: string;
-              customerEmailSubject?: string;
-              customerEmailError?: string;
-              lastError?: string;
-            };
-          };
-          const rec = emailData.record;
-          const rawCustomerEmail = String(user.email || '').trim().toLowerCase();
-          const fallbackMaskedEmail = rawCustomerEmail.includes('@')
-            ? `${rawCustomerEmail.split('@')[0].slice(0, 2)}***@${rawCustomerEmail.split('@')[1]}`
-            : '***';
-          const maskedEmail = String(rec?.maskedCustomerEmail || fallbackMaskedEmail).slice(0, 160);
-          await setDoc(doc(db, 'smartNotificationLogs', orderId), {
-            orderId,
-            orderNumber,
-            userId: user.uid,
-            customerName: values.customerName.slice(0, 100),
-            customerEmail: maskedEmail,
-            maskedCustomerEmail: maskedEmail,
-            adminEmail: String(rec?.adminEmail || ADMIN_EMAIL).slice(0, 160),
-            deliveryLocation: String(rec?.deliveryLocation || `${values.city} - ${values.pincode}`).slice(0, 120),
-            grandTotal: totalsSnapshot.grandTotal,
-            notificationConsent: Boolean(values.notificationConsent),
-            notificationType: rec?.notificationType || 'order_placed',
-            adminEmailStatus: rec?.adminEmailStatus || (emailRes.ok ? 'simulated_sent' : 'failed'),
-            ...(rec?.adminEmailProviderId ? { adminEmailProviderId: rec.adminEmailProviderId.slice(0, 120) } : {}),
-            ...(rec?.adminEmailError ? { adminEmailError: rec.adminEmailError.slice(0, 400) } : {}),
-            customerEmailStatus:
-              rec?.customerEmailStatus ||
-              (values.notificationConsent ? (emailRes.ok ? 'simulated_sent' : 'failed') : 'skipped_no_consent'),
-            ...(rec?.customerEmailProviderId ? { customerEmailProviderId: rec.customerEmailProviderId.slice(0, 120) } : {}),
-            ...(rec?.customerEmailSubject ? { customerEmailSubject: rec.customerEmailSubject.slice(0, 200) } : {}),
-            ...(rec?.customerEmailError ? { customerEmailError: rec.customerEmailError.slice(0, 400) } : {}),
-            ...(rec?.lastError ? { lastError: rec.lastError.slice(0, 400) } : {}),
-            testMode: Boolean(emailData.testMode ?? true),
-            updatedAt: serverTimestamp(),
-          });
-        } catch {
-          // Non-blocking: order confirmation remains unaffected if smart notification server is offline.
-        }
-      })();
     } catch (error) {
       const rawMessage = error instanceof Error ? error.message : 'Unable to place your order right now.';
       try {
@@ -635,18 +436,6 @@ export function CheckoutPage() {
               </div>
             )}
 
-            <label className="flex items-start gap-2.5 pt-2 border-t border-[#EFEAE0] cursor-pointer">
-              <input
-                type="checkbox"
-                {...register('notificationConsent')}
-                className="mt-0.5 h-4 w-4 accent-[#063729] rounded shrink-0"
-              />
-              <span className="text-xs text-[#4B524F] leading-relaxed">
-                {language === 'ta'
-                  ? 'எனது ஆர்டர் உறுதிப்படுத்தல், பேக் செய்யப்பட்ட நிலை, டெலிவரிக்கு புறப்பட்ட நிலை மற்றும் டெலிவரி உறுதிப்படுத்தல் மின்னஞ்சல் (Email) அறிவிப்புகளை AASIM SUPER MARKET-இலிருந்து பெற சம்மதிக்கிறேன். (எப்போது வேண்டுமானாலும் நிறுத்தலாம்.)'
-                  : 'I consent to receive transactional order email updates (confirmation, packed, out for delivery, and delivered) from AASIM SUPER MARKET. You can opt out anytime.'}
-              </span>
-            </label>
           </div>
 
           {/* Payment Method */}

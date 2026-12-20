@@ -7,7 +7,12 @@ import {
   type OrderEmailItem,
   type OrderEmailNotificationType,
 } from './emailTemplate.js';
-import { getNotificationConfig, maskEmail, sendResendEmail } from './handlers.js';
+import {
+  getNotificationConfig,
+  maskEmail,
+  sendResendEmail,
+  verifyResendSenderDomain,
+} from './handlers.js';
 
 export type SmartApiRequest = IncomingMessage & {
   body?: unknown;
@@ -21,6 +26,7 @@ export type SmartApiResponse = ServerResponse & {
 };
 
 export type EmailDeliveryStatus =
+  | 'disabled'
   | 'pending'
   | 'simulated_sent'
   | 'sent'
@@ -83,11 +89,15 @@ export interface SmartNotificationRecord {
 }
 
 export interface SmartNotificationProviderConfig {
+  enabled: boolean;
   testMode: boolean;
   rawTestMode: string;
   provider: 'resend';
   adminEmail: string;
   fromEmail: string;
+  senderDomain: string;
+  isSandboxFrom: boolean;
+  isPlaceholderFrom: boolean;
   apiKey: string;
   resendConfigured: boolean;
   fromConfigured: boolean;
@@ -121,20 +131,25 @@ export function clearSimulatedRecords(): number {
 
 export function getSmartNotificationConfig(): SmartNotificationProviderConfig {
   const emailCfg = getNotificationConfig();
-  const rawTestMode = (process.env.NOTIFICATION_TEST_MODE ?? 'true').trim().toLowerCase();
-  // Safe Test Mode stays ON whenever NOTIFICATION_TEST_MODE !== 'false' OR Resend API key is missing
-  const testMode = rawTestMode !== 'false' || !emailCfg.resendConfigured;
+  // Email notifications are disabled by default (EMAIL_NOTIFICATIONS_ENABLED=false).
+  const defaultMode = process.env.NODE_ENV === 'production' ? 'false' : 'true';
+  const rawTestMode = (process.env.NOTIFICATION_TEST_MODE ?? defaultMode).trim().toLowerCase();
+  const testMode = rawTestMode !== 'false';
 
   return {
+    enabled: emailCfg.enabled,
     testMode,
     rawTestMode,
     provider: 'resend',
     adminEmail: emailCfg.adminEmail,
     fromEmail: emailCfg.fromEmail,
+    senderDomain: emailCfg.senderDomain,
+    isSandboxFrom: emailCfg.isSandboxFrom,
+    isPlaceholderFrom: emailCfg.isPlaceholderFrom,
     apiKey: emailCfg.apiKey,
     resendConfigured: emailCfg.resendConfigured,
     fromConfigured: emailCfg.fromConfigured,
-    adminEmailConfigured: Boolean(normalizeEmailAddress(emailCfg.adminEmail)),
+    adminEmailConfigured: emailCfg.adminEmailConfigured,
   };
 }
 
@@ -294,11 +309,31 @@ async function dispatchCustomerEmail(params: {
   subject?: string;
   message?: string;
   errorMessage?: string;
+  blockedByConfig?: boolean;
 }> {
   const { record, cfg, input, notificationType } = params;
   const normalizedEmail = normalizeEmailAddress(input.customerEmail);
   record.notificationType = notificationType;
   record.maskedCustomerEmail = formatMaskedEmail(input.customerEmail);
+
+  if (!cfg.enabled) {
+    record.customerEmailStatus = 'disabled';
+    record.customerEmailError = undefined;
+    record.customerEmailHistory[notificationType] = 'disabled';
+    appendEvent(record, {
+      orderId: record.orderId,
+      orderNumber: record.orderNumber,
+      notificationType,
+      type: 'customer_email',
+      status: 'disabled',
+      channel: 'resend_email',
+      recipientMasked: record.maskedCustomerEmail,
+      subjectPreview: buildCustomerOrderEmailSubject(notificationType, record.orderNumber, false),
+      messagePreview: 'Email notifications are disabled. No delivery attempted.',
+      testMode: false,
+    });
+    return { status: 'disabled', duplicate: false };
+  }
 
   const lockKey = `customer_email:${record.orderId}:${notificationType}`;
   if (idempotencyKeys.has(lockKey)) {
@@ -429,7 +464,44 @@ async function dispatchCustomerEmail(params: {
     };
   }
 
-  // Live mode: ONLY reached when NOTIFICATION_TEST_MODE=false AND RESEND_API_KEY is configured
+  // Live mode: enforce strict production safety check before attempting delivery
+  const verification = await verifyResendSenderDomain();
+  if (!verification.ready) {
+    const errMsg = verification.issues.join(' ').slice(0, 380) || 'Resend production email configuration is incomplete.';
+    record.testMode = false;
+    record.customerEmailStatus = 'failed';
+    record.customerEmailError = errMsg;
+    record.customerEmailSubject = subject;
+    record.customerEmailMessage = copy.message;
+    record.customerEmailHistory[notificationType] = 'failed';
+    record.lastError = errMsg;
+    record.attempts.customerEmail += 1;
+    record.attempts.byType[notificationType] = (record.attempts.byType[notificationType] || 0) + 1;
+
+    appendEvent(record, {
+      orderId: record.orderId,
+      orderNumber: record.orderNumber,
+      notificationType,
+      type: 'customer_email',
+      status: 'failed',
+      channel: 'resend_email',
+      recipientMasked: record.maskedCustomerEmail,
+      subjectPreview: subject,
+      messagePreview: 'Blocked by production safety check before delivery attempt.',
+      errorMessage: errMsg,
+      testMode: false,
+    });
+
+    return {
+      status: 'failed',
+      duplicate: false,
+      subject,
+      message: copy.message,
+      errorMessage: errMsg,
+      blockedByConfig: true,
+    };
+  }
+
   try {
     const { id: providerId } = await sendResendEmail({
       apiKey: cfg.apiKey,
@@ -520,6 +592,8 @@ export async function triggerNewOrderEmailNotifications(
   duplicate: boolean;
   customerDuplicate: boolean;
   testMode: boolean;
+  error?: string;
+  blockedByConfig?: boolean;
   record: SmartNotificationRecord;
 }> {
   const cfg = getSmartNotificationConfig();
@@ -541,7 +615,26 @@ export async function triggerNewOrderEmailNotifications(
   let adminDuplicate = false;
   let adminResultStatus: EmailDeliveryStatus = record.adminEmailStatus;
 
-  if (idempotencyKeys.has(adminLockKey)) {
+  if (!cfg.enabled) {
+    adminResultStatus = 'disabled';
+    record.adminEmailStatus = 'disabled';
+    record.adminEmailProviderId = undefined;
+    record.adminEmailError = undefined;
+    record.lastError = undefined;
+    record.testMode = false;
+    appendEvent(record, {
+      orderId: record.orderId,
+      orderNumber: record.orderNumber,
+      notificationType: 'order_placed',
+      type: 'admin_email',
+      status: 'disabled',
+      channel: 'resend_email',
+      recipientMasked: record.adminEmail,
+      subjectPreview: `New Order Received - ${record.orderNumber}`,
+      messagePreview: 'Email notifications are disabled. No delivery attempted.',
+      testMode: false,
+    });
+  } else if (idempotencyKeys.has(adminLockKey)) {
     adminDuplicate = true;
     adminResultStatus = 'skipped_duplicate';
     appendEvent(record, {
@@ -599,6 +692,8 @@ export async function triggerNewOrderEmailNotifications(
     duplicate: adminDuplicate,
     customerDuplicate: customerRes.duplicate,
     testMode: cfg.testMode,
+    error: customerRes.errorMessage,
+    blockedByConfig: customerRes.blockedByConfig,
     record: structuredClone(record),
   };
 }
@@ -616,6 +711,7 @@ export async function triggerOrderStatusCustomerEmail(
   testMode: boolean;
   providerId?: string;
   error?: string;
+  blockedByConfig?: boolean;
   record: SmartNotificationRecord;
 }> {
   const cfg = getSmartNotificationConfig();
@@ -699,6 +795,7 @@ export async function triggerOrderStatusCustomerEmail(
     testMode: cfg.testMode,
     providerId: res.providerId,
     error: res.errorMessage,
+    blockedByConfig: res.blockedByConfig,
     record: structuredClone(record),
   };
 }
@@ -710,17 +807,26 @@ export function listSmartNotificationRecords(): SmartNotificationRecord[] {
     .map((r) => structuredClone(r));
 }
 
-export function getSmartNotificationStatusSummary(isAdmin: boolean) {
+export async function getSmartNotificationStatusSummary(isAdmin: boolean) {
   const cfg = getSmartNotificationConfig();
+  const verification = await verifyResendSenderDomain();
   return {
-    testMode: cfg.testMode,
+    enabled: cfg.enabled,
+    disabled: !cfg.enabled,
+    testMode: cfg.enabled ? cfg.testMode : false,
     provider: 'resend',
     channel: 'email_only',
-    resendConfigured: cfg.resendConfigured,
-    fromConfigured: cfg.fromConfigured,
+    resendConfigured: cfg.enabled && cfg.resendConfigured,
+    fromConfigured: cfg.enabled && cfg.fromConfigured,
+    isSandboxFrom: cfg.enabled ? cfg.isSandboxFrom : false,
+    senderDomain: isAdmin && cfg.enabled ? cfg.senderDomain : undefined,
+    senderDomainVerified: verification.verified,
+    senderDomainStatus: verification.status,
+    productionReady: cfg.enabled && !cfg.testMode && verification.ready,
+    configIssues: verification.issues,
     adminEmailConfigured: cfg.adminEmailConfigured,
     adminEmailHint: isAdmin ? cfg.adminEmail : formatMaskedEmail(cfg.adminEmail),
-    fromSender: isAdmin ? cfg.fromEmail : undefined,
+    fromSender: isAdmin && cfg.enabled ? cfg.fromEmail : undefined,
     recordCount: recordsByOrderId.size,
   };
 }

@@ -1,7 +1,6 @@
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
-import { defineSecret } from 'firebase-functions/params';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 
 if (getApps().length === 0) {
@@ -11,13 +10,11 @@ if (getApps().length === 0) {
 const FIRESTORE_DATABASE_ID = 'ai-studio-d41bfe3d-a4db-4f65-b089-77a368652c1a';
 const db = getFirestore(FIRESTORE_DATABASE_ID);
 
-// Store secrets securely via:
-// firebase functions:secrets:set RESEND_API_KEY
-// firebase functions:secrets:set ADMIN_EMAIL
-// firebase functions:secrets:set RESEND_FROM_EMAIL
-const resendApiKey = defineSecret('RESEND_API_KEY');
-const adminEmailSecret = defineSecret('ADMIN_EMAIL');
-const fromEmailSecret = defineSecret('RESEND_FROM_EMAIL');
+// Email notifications are disabled by default (no Resend API key or custom domain required).
+// Set EMAIL_NOTIFICATIONS_ENABLED=true only if you later re-enable Resend delivery.
+function isEmailNotificationsEnabled(): boolean {
+  return (process.env.EMAIL_NOTIFICATIONS_ENABLED ?? 'false').trim().toLowerCase() === 'true';
+}
 
 interface OrderItemDoc {
   name?: string;
@@ -154,7 +151,6 @@ export const notifyAdminOnNewOrder = onDocumentCreated(
     document: 'orders/{orderId}',
     database: FIRESTORE_DATABASE_ID,
     region: 'asia-south1',
-    secrets: [resendApiKey, adminEmailSecret, fromEmailSecret],
   },
   async (event) => {
     const snapshot = event.data;
@@ -163,11 +159,16 @@ export const notifyAdminOnNewOrder = onDocumentCreated(
     const orderId = event.params.orderId;
     const order = snapshot.data();
     const orderNumber = String(order.orderNumber || orderId);
-    const recipient = (adminEmailSecret.value() || '').trim();
-    const apiKey = (resendApiKey.value() || '').trim();
+    const recipient = (process.env.ADMIN_EMAIL || '').trim();
+    const apiKey = (process.env.RESEND_API_KEY || '').trim();
     const fromEmail =
-      (fromEmailSecret.value() || '').trim() ||
+      (process.env.RESEND_FROM_EMAIL || '').trim() ||
       'AASIM SUPER MARKET <onboarding@resend.dev>';
+
+    if (!isEmailNotificationsEnabled()) {
+      logger.info(`Email notifications disabled; skipping admin email for order ${orderNumber}`);
+      return;
+    }
 
     const logRef = db.collection('notificationLogs').doc(orderId);
 
@@ -345,6 +346,13 @@ export const smartNotifyOnOrderStatusChange = onDocumentUpdated(
     const orderId = event.params.orderId;
     const orderNumber = String(after.orderNumber || orderId);
     const hasConsent = Boolean(after.notificationConsent);
+    if (!isEmailNotificationsEnabled()) {
+      logger.info(
+        `Email notifications disabled; skipping customer status email (${notificationType}) for order ${orderNumber}.`
+      );
+      return;
+    }
+
     const maskedEmail = maskEmailForLog(String(after.customerEmail || ''));
     const logRef = db.collection('smartNotificationLogs').doc(orderId);
     const subject = `[TEST] ${EMAIL_STATUS_SUBJECTS[notificationType]} - AASIM SUPER MARKET - ${orderNumber}`;

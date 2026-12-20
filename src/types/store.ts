@@ -132,6 +132,7 @@ export interface Order {
 }
 
 export type SmartEmailStatus =
+  | 'disabled'
   | 'pending'
   | 'simulated_sent'
   | 'sent'

@@ -66,7 +66,7 @@ interface NotificationLogEntry {
   orderNumber: string;
   userId: string;
   recipient: string;
-  status: 'sending' | 'sent' | 'failed' | 'skipped';
+  status: 'sending' | 'sent' | 'failed' | 'skipped' | 'disabled';
   channel: 'cloud_function' | 'server_api';
   providerId?: string;
   errorMessage?: string;
@@ -76,8 +76,11 @@ interface NotificationLogEntry {
 }
 
 interface EmailStatusInfo {
+  enabled?: boolean;
+  disabled?: boolean;
   resendConfigured: boolean;
   fromConfigured: boolean;
+  senderDomainStatus?: string;
   adminConfigured: boolean;
   recipientHint: string;
   fromSender?: string;
@@ -357,7 +360,6 @@ export function AdminDashboardPage() {
           throw updateErr;
         }
       }
-      const previousStatus = order.status;
       setOrders((prev) =>
         prev.map((o) =>
           o.id === order.id
@@ -366,88 +368,6 @@ export function AdminDashboardPage() {
         )
       );
       showToast(`Order ${order.orderNumber} updated to ${nextStatus}`);
-
-      // Trigger Customer Email update (Safe Test Mode by default) on transition into packed, out_for_delivery, or delivered
-      const emailStatuses: OrderStatus[] = ['packed', 'out_for_delivery', 'delivered'];
-      if (user && previousStatus !== nextStatus && emailStatuses.includes(nextStatus)) {
-        void (async () => {
-          try {
-            const idToken = await user.getIdToken();
-            const emailRes = await fetch('/api/smart-notifications/order-status', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${idToken}`,
-              },
-              body: JSON.stringify({
-                orderId: order.id,
-                orderNumber: order.orderNumber,
-                userId: order.userId,
-                customerName: order.customerName,
-                customerEmail: order.customerEmail || '',
-                addressLine: order.addressLine,
-                city: order.city,
-                pincode: order.pincode,
-                paymentMethod: order.paymentMethod,
-                paymentStatus: nextStatus === 'delivered' ? 'paid' : order.paymentStatus,
-                subtotal: order.subtotal,
-                discount: order.discount,
-                gstTotal: order.gstTotal,
-                deliveryFee: order.deliveryFee,
-                grandTotal: order.grandTotal,
-                previousStatus,
-                nextStatus,
-                notificationConsent: Boolean(order.notificationConsent),
-              }),
-            });
-            const emailData = (await emailRes.json()) as {
-              status?: string;
-              notificationType?: string;
-              duplicate?: boolean;
-              testMode?: boolean;
-              record?: Record<string, unknown>;
-            };
-            const rec = emailData.record;
-            if (rec) {
-              const maskedEmail = String(rec.maskedCustomerEmail || '***').slice(0, 160);
-              await setDoc(doc(db, 'smartNotificationLogs', order.id), {
-                orderId: order.id,
-                orderNumber: order.orderNumber,
-                userId: order.userId,
-                customerName: order.customerName.slice(0, 100),
-                customerEmail: maskedEmail,
-                maskedCustomerEmail: maskedEmail,
-                adminEmail: String(rec.adminEmail || ADMIN_EMAIL).slice(0, 160),
-                deliveryLocation: String(rec.deliveryLocation || `${order.city} - ${order.pincode}`).slice(0, 120),
-                grandTotal: order.grandTotal,
-                notificationConsent: Boolean(order.notificationConsent),
-                notificationType: String(rec.notificationType || emailData.notificationType || 'order_packed'),
-                adminEmailStatus: String(rec.adminEmailStatus || 'pending'),
-                ...(rec.adminEmailProviderId ? { adminEmailProviderId: String(rec.adminEmailProviderId).slice(0, 120) } : {}),
-                ...(rec.adminEmailError ? { adminEmailError: String(rec.adminEmailError).slice(0, 400) } : {}),
-                customerEmailStatus: String(rec.customerEmailStatus || emailData.status || 'pending'),
-                ...(rec.customerEmailProviderId ? { customerEmailProviderId: String(rec.customerEmailProviderId).slice(0, 120) } : {}),
-                ...(rec.customerEmailSubject ? { customerEmailSubject: String(rec.customerEmailSubject).slice(0, 200) } : {}),
-                ...(rec.customerEmailError ? { customerEmailError: String(rec.customerEmailError).slice(0, 400) } : {}),
-                ...(rec.lastError ? { lastError: String(rec.lastError).slice(0, 400) } : {}),
-                testMode: Boolean(emailData.testMode ?? true),
-                updatedAt: serverTimestamp(),
-              });
-            }
-            if (!emailData.duplicate) {
-              const statusLabel = nextStatus.replace(/_/g, ' ');
-              const modeLabel = emailData.testMode === false ? 'Email' : 'Test Mode Email';
-              showToast(
-                emailData.status === 'skipped_no_consent'
-                  ? `Order ${order.orderNumber} marked ${statusLabel} (email skipped: no customer consent)`
-                  : `Order ${order.orderNumber} marked ${statusLabel} · ${modeLabel}: ${emailData.status}`
-              );
-            }
-          } catch {
-            // Non-blocking: order status update stays saved in Firestore.
-          }
-        })();
-      }
     } catch (error) {
       try {
         handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
@@ -756,13 +676,19 @@ export function AdminDashboardPage() {
         }),
       });
       const data = (await res.json()) as {
-        status?: 'sent' | 'failed' | 'skipped';
+        status?: 'sent' | 'failed' | 'skipped' | 'disabled';
         providerId?: string;
         recipient?: string;
         error?: string;
       };
       const nextStatus: NotificationLogEntry['status'] =
-        data.status === 'sent' ? 'sent' : data.status === 'skipped' ? 'skipped' : 'failed';
+        data.status === 'sent'
+          ? 'sent'
+          : data.status === 'disabled'
+          ? 'disabled'
+          : data.status === 'skipped'
+          ? 'skipped'
+          : 'failed';
 
       await setDoc(doc(db, 'notificationLogs', log.orderId), {
         orderId: log.orderId,
@@ -1388,123 +1314,110 @@ export function AdminDashboardPage() {
 
         {tab === 'notifications' && (
           <div className="space-y-6">
-            {/* Readiness Cards */}
+            {/* Status Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-white border border-[#E4DFD2] rounded-xl p-5">
-                <p className="text-xs text-[#666E6A] mb-1">Admin Recipient Email</p>
+                <p className="text-xs text-[#666E6A] mb-1">Admin Email</p>
                 <p className="font-mono text-sm font-medium text-[#063729] break-all">
                   {emailStatus?.recipientHint || ADMIN_EMAIL}
                 </p>
                 <p className="text-[11px] text-[#7E8581] mt-1">
-                  Configured via server secret ADMIN_EMAIL
+                  Preserved for store administration
                 </p>
               </div>
               <div className="bg-white border border-[#E4DFD2] rounded-xl p-5">
-                <p className="text-xs text-[#666E6A] mb-1">Resend API Key</p>
+                <p className="text-xs text-[#666E6A] mb-1">Resend Email Delivery</p>
                 <p
                   className={`font-display text-lg font-semibold ${
-                    emailStatus?.resendConfigured ? 'text-[#063729]' : 'text-[#92400E]'
+                    emailStatus?.enabled ? 'text-[#063729]' : 'text-[#666E6A]'
                   }`}
                 >
-                  {emailStatus?.resendConfigured ? 'Configured' : 'Not Configured'}
+                  {emailStatus?.enabled ? 'Enabled' : 'Disabled'}
                 </p>
                 <p className="text-[11px] text-[#7E8581] mt-1">
-                  Server-side only (never exposed to browser)
+                  {emailStatus?.enabled
+                    ? 'Server-side only (never exposed to browser)'
+                    : 'No API key or custom domain required'}
                 </p>
               </div>
               <div className="bg-white border border-[#E4DFD2] rounded-xl p-5">
-                <p className="text-xs text-[#666E6A] mb-1">Verified Sender Domain</p>
-                <p
-                  className={`font-display text-lg font-semibold ${
-                    emailStatus?.fromConfigured ? 'text-[#063729]' : 'text-[#4B524F]'
-                  }`}
-                >
-                  {emailStatus?.fromConfigured ? 'Custom Domain Set' : 'Resend Sandbox Default'}
+                <p className="text-xs text-[#666E6A] mb-1">Customer Order Emails</p>
+                <p className="font-display text-lg font-semibold text-[#666E6A]">
+                  {emailStatus?.enabled ? 'Active' : 'Disabled'}
                 </p>
-                <p className="text-[11px] text-[#7E8581] mt-1 truncate">
-                  {emailStatus?.fromSender || 'Set RESEND_FROM_EMAIL for custom domain'}
+                <p className="text-[11px] text-[#7E8581] mt-1">
+                  {emailStatus?.enabled
+                    ? emailStatus?.fromSender || 'Custom domain configured'
+                    : 'Customer emails stay saved on orders'}
                 </p>
               </div>
             </div>
 
-            {/* Test Notification + Setup Guide */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div className="lg:col-span-5 bg-white border border-[#E4DFD2] rounded-xl p-6 space-y-4">
-                <div className="flex items-center gap-2 text-[#063729]">
-                  <Send className="w-4 h-4" />
-                  <h2 className="font-display text-base font-semibold">Inbox Verification Test</h2>
-                </div>
-                <p className="text-xs text-[#4B524F] leading-relaxed">
-                  Send a clearly marked sample order alert to verify that Resend delivers the
-                  branded HTML template to <strong>{ADMIN_EMAIL}</strong>.
-                </p>
-                <button
-                  type="button"
-                  disabled={sendingTest}
-                  onClick={handleSendTestEmail}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#063729] text-white text-xs font-medium rounded-lg hover:bg-[#0B4F3B] disabled:opacity-50 cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  {sendingTest ? 'Sending Test Alert...' : 'Send Test Order Email'}
-                </button>
-                {testResult && (
-                  <div
-                    className={`p-3 rounded-lg text-xs flex items-start gap-2 leading-relaxed ${
-                      testResult.ok
-                        ? 'bg-[#F0F7F4] border border-[#BFD8CC] text-[#063729]'
-                        : 'bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B]'
-                    }`}
-                  >
-                    {testResult.ok ? (
-                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                    ) : (
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                    )}
-                    <span>{testResult.message}</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="lg:col-span-7 bg-[#FAF8F3] border border-[#E4DFD2] rounded-xl p-6 space-y-3 text-xs text-[#353C39] leading-relaxed">
+            {!emailStatus?.enabled ? (
+              <div className="bg-[#FAF8F3] border border-[#E4DFD2] rounded-xl p-6 space-y-2 text-xs text-[#353C39] leading-relaxed">
                 <h2 className="font-display text-base font-semibold text-[#063729]">
-                  Required Configuration
+                  Email Notifications Are Disabled
                 </h2>
                 <p>
-                  <strong>1. Instant Server Alerts (Active App):</strong> Set{' '}
-                  <code className="bg-white border border-[#E4DFD2] px-1.5 py-0.5 rounded">
-                    RESEND_API_KEY
-                  </code>
-                  ,{' '}
-                  <code className="bg-white border border-[#E4DFD2] px-1.5 py-0.5 rounded">
-                    ADMIN_EMAIL={ADMIN_EMAIL}
-                  </code>
-                  , and{' '}
-                  <code className="bg-white border border-[#E4DFD2] px-1.5 py-0.5 rounded">
-                    RESEND_FROM_EMAIL
-                  </code>{' '}
-                  in your hosting Secrets panel.
+                  Resend production email delivery and automatic customer order emails are turned off.
+                  Orders, checkout, Firebase authentication, order status updates, and existing customer
+                  email addresses stored on orders continue to work normally without requiring a custom
+                  domain or paid email service.
                 </p>
-                <p>
-                  <strong>2. Firebase Cloud Functions v2 (Production Firestore Trigger):</strong>{' '}
-                  Requires Firebase Blaze plan and CLI deployment of the included{' '}
-                  <code className="bg-white border border-[#E4DFD2] px-1.5 py-0.5 rounded">
-                    functions/
-                  </code>{' '}
-                  codebase:
-                </p>
-                <pre className="bg-[#06241B] text-[#FAF8F3] p-3 rounded-lg overflow-x-auto text-[11px] font-mono">
-{`firebase functions:secrets:set RESEND_API_KEY
-firebase functions:secrets:set ADMIN_EMAIL
-firebase functions:secrets:set RESEND_FROM_EMAIL
-cd functions && npm install && cd ..
-firebase deploy --only functions`}
-                </pre>
                 <p className="text-[#666E6A]">
-                  If email delivery fails or secrets are not set yet, customer orders remain safely
-                  saved in Firestore and are never cancelled or deleted.
+                  Historical records remain viewable in the Audit Log below and in the Notification History tab.
                 </p>
               </div>
-            </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-5 bg-white border border-[#E4DFD2] rounded-xl p-6 space-y-4">
+                  <div className="flex items-center gap-2 text-[#063729]">
+                    <Send className="w-4 h-4" />
+                    <h2 className="font-display text-base font-semibold">Inbox Verification Test</h2>
+                  </div>
+                  <p className="text-xs text-[#4B524F] leading-relaxed">
+                    Send a clearly marked sample order alert to verify that Resend delivers the
+                    branded HTML template to <strong>{ADMIN_EMAIL}</strong>.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={sendingTest}
+                    onClick={handleSendTestEmail}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#063729] text-white text-xs font-medium rounded-lg hover:bg-[#0B4F3B] disabled:opacity-50 cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    {sendingTest ? 'Sending Test Alert...' : 'Send Test Order Email'}
+                  </button>
+                  {testResult && (
+                    <div
+                      className={`p-3 rounded-lg text-xs flex items-start gap-2 leading-relaxed ${
+                        testResult.ok
+                          ? 'bg-[#F0F7F4] border border-[#BFD8CC] text-[#063729]'
+                          : 'bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B]'
+                      }`}
+                    >
+                      {testResult.ok ? (
+                        <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      )}
+                      <span>{testResult.message}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="lg:col-span-7 bg-[#FAF8F3] border border-[#E4DFD2] rounded-xl p-6 space-y-3 text-xs text-[#353C39] leading-relaxed">
+                  <h2 className="font-display text-base font-semibold text-[#063729]">
+                    Active Configuration
+                  </h2>
+                  <p>
+                    Resend email notifications are currently enabled via server configuration.
+                    If email delivery fails, customer orders remain safely saved in Firestore and are
+                    never cancelled or deleted.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Delivery Audit Logs */}
             <div className="bg-white border border-[#E4DFD2] rounded-xl overflow-hidden">
@@ -1562,6 +1475,8 @@ firebase deploy --only functions`}
                                   ? 'text-[#063729]'
                                   : log.status === 'failed'
                                   ? 'text-[#B91C1C]'
+                                  : log.status === 'disabled'
+                                  ? 'text-[#666E6A]'
                                   : 'text-[#92400E]'
                               }
                             >
@@ -1577,7 +1492,7 @@ firebase deploy --only functions`}
                             {formatDateShort(log.updatedAt)}
                           </td>
                           <td className="px-4 py-3 text-right">
-                            {log.status === 'failed' && (
+                            {emailStatus?.enabled && log.status === 'failed' && (
                               <button
                                 type="button"
                                 disabled={retryingOrderId === log.orderId}

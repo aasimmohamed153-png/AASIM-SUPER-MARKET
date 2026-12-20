@@ -42,7 +42,7 @@ export async function handleSmartNotificationsStatus(
 ): Promise<void> {
   const decoded = await verifyFirebaseIdToken(getHeader(req, 'authorization'));
   const isAdmin = Boolean(decoded && isVerifiedAdminToken(decoded));
-  sendJson(res, 200, getSmartNotificationStatusSummary(isAdmin));
+  sendJson(res, 200, await getSmartNotificationStatusSummary(isAdmin));
 }
 
 // GET /api/smart-notifications/history (admin only)
@@ -59,9 +59,11 @@ export async function handleSmartNotificationsHistory(
     sendJson(res, 403, { ok: false, error: 'Administrator access required.' });
     return;
   }
+  const cfg = getSmartNotificationConfig();
   sendJson(res, 200, {
     ok: true,
-    testMode: getSmartNotificationConfig().testMode,
+    enabled: cfg.enabled,
+    testMode: cfg.enabled ? cfg.testMode : false,
     records: listSmartNotificationRecords(),
   });
 }
@@ -102,7 +104,7 @@ export async function handleSmartNotificationsNewOrder(
     orderNumber,
     userId: userId || decoded.sub,
     customerName: String(body.customerName ?? 'Customer'),
-    customerEmail: String(body.customerEmail ?? decoded.email ?? ''),
+    customerEmail: String(body.customerEmail ?? '').trim() || String(decoded.email ?? '').trim(),
     addressLine: body.addressLine ? String(body.addressLine) : undefined,
     city: body.city ? String(body.city) : undefined,
     pincode: body.pincode ? String(body.pincode) : undefined,
@@ -119,7 +121,7 @@ export async function handleSmartNotificationsNewOrder(
     notificationConsent: Boolean(body.notificationConsent),
   });
 
-  sendJson(res, result.ok ? 200 : 502, result);
+  sendJson(res, result.ok ? 200 : result.blockedByConfig ? 503 : 502, result);
 }
 
 // POST /api/smart-notifications/order-status (verified admin only)
@@ -175,7 +177,7 @@ export async function handleSmartNotificationsOrderStatus(
     notificationConsent: Boolean(body.notificationConsent),
   });
 
-  sendJson(res, result.ok ? 200 : 400, result);
+  sendJson(res, result.ok ? 200 : result.blockedByConfig ? 503 : 400, result);
 }
 
 // DELETE /api/smart-notifications/clear-simulated (verified admin only)

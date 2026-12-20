@@ -73,24 +73,248 @@ function getGeminiClient(): GoogleGenAI | null {
   return cachedAi;
 }
 
+export function extractEmailAddress(raw: string): string {
+  const trimmed = raw.trim();
+  const angleMatch = trimmed.match(/<([^<>]+)>/);
+  return (angleMatch ? angleMatch[1] : trimmed).trim().toLowerCase();
+}
+
+function isValidEmailFormat(raw: string): boolean {
+  const email = extractEmailAddress(raw);
+  return Boolean(email && email.length <= 160 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email));
+}
+
+export function isEmailNotificationsEnabled(): boolean {
+  return (process.env.EMAIL_NOTIFICATIONS_ENABLED ?? 'false').trim().toLowerCase() === 'true';
+}
+
 export function getNotificationConfig() {
+  const enabled = isEmailNotificationsEnabled();
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
   const adminEmail = (process.env.ADMIN_EMAIL || ADMIN_EMAIL_DEFAULT).trim();
-  const fromEmail =
-    (process.env.RESEND_FROM_EMAIL || '').trim() ||
-    'AASIM SUPER MARKET <onboarding@resend.dev>';
-  const usingCustomFrom = Boolean(
-    process.env.RESEND_FROM_EMAIL &&
-      process.env.RESEND_FROM_EMAIL.trim() &&
-      !process.env.RESEND_FROM_EMAIL.includes('yourdomain.com')
+  const rawFromEnv = (process.env.RESEND_FROM_EMAIL || '').trim();
+  const fromEmail = rawFromEnv || 'AASIM SUPER MARKET <onboarding@resend.dev>';
+  const senderAddress = extractEmailAddress(fromEmail);
+  const senderDomain = senderAddress.includes('@') ? senderAddress.split('@')[1] : '';
+  const isPlaceholderFrom =
+    !rawFromEnv ||
+    rawFromEnv.toLowerCase().includes('yourdomain.com') ||
+    rawFromEnv.toLowerCase().includes('example.com');
+  const isSandboxFrom = senderAddress === 'onboarding@resend.dev';
+  const fromConfigured = Boolean(
+    rawFromEnv && !isPlaceholderFrom && !isSandboxFrom && isValidEmailFormat(rawFromEnv)
   );
+  const resendConfigured = Boolean(apiKey && !apiKey.startsWith('MY_'));
+  const adminEmailConfigured = isValidEmailFormat(adminEmail);
+
   return {
+    enabled,
     apiKey,
     adminEmail,
     fromEmail,
-    resendConfigured: Boolean(apiKey && !apiKey.startsWith('MY_')),
-    fromConfigured: usingCustomFrom,
+    senderAddress,
+    senderDomain,
+    isPlaceholderFrom,
+    isSandboxFrom,
+    resendConfigured,
+    fromConfigured,
+    adminEmailConfigured,
   };
+}
+
+export type SenderVerificationResult = {
+  ready: boolean;
+  verified: boolean;
+  status:
+    | 'disabled'
+    | 'verified'
+    | 'missing_api_key'
+    | 'missing_admin_email'
+    | 'missing_from_email'
+    | 'sandbox_sender_blocked'
+    | 'placeholder_sender'
+    | 'domain_not_found'
+    | 'domain_not_verified'
+    | 'api_key_restricted'
+    | 'verification_error';
+  senderDomain: string;
+  issues: string[];
+  checkedAt: string;
+};
+
+let cachedDomainVerification: {
+  cacheKey: string;
+  expiresAt: number;
+  result: SenderVerificationResult;
+} | null = null;
+
+export function clearResendVerificationCacheForTests(): void {
+  cachedDomainVerification = null;
+}
+
+export async function verifyResendSenderDomain(options?: {
+  forceRefresh?: boolean;
+}): Promise<SenderVerificationResult> {
+  const cfg = getNotificationConfig();
+  const nowIso = new Date().toISOString();
+  if (!cfg.enabled) {
+    return {
+      ready: false,
+      verified: false,
+      status: 'disabled',
+      senderDomain: '',
+      issues: [],
+      checkedAt: nowIso,
+    };
+  }
+  const issues: string[] = [];
+
+  if (!cfg.resendConfigured) {
+    issues.push('RESEND_API_KEY is not configured in server secrets.');
+  }
+  if (!cfg.adminEmailConfigured) {
+    issues.push('ADMIN_EMAIL is missing or invalid in server configuration.');
+  }
+  if (cfg.isSandboxFrom) {
+    issues.push(
+      'RESEND_FROM_EMAIL uses onboarding@resend.dev, which cannot deliver to external customer addresses. Configure a verified custom domain.'
+    );
+  } else if (cfg.isPlaceholderFrom || !cfg.fromConfigured) {
+    issues.push(
+      'RESEND_FROM_EMAIL is missing, a placeholder, or invalid. Configure a verified sender address (e.g. orders@yourdomain.in).'
+    );
+  }
+
+  if (issues.length > 0) {
+    let status: SenderVerificationResult['status'] = 'verification_error';
+    if (!cfg.resendConfigured) status = 'missing_api_key';
+    else if (!cfg.adminEmailConfigured) status = 'missing_admin_email';
+    else if (cfg.isSandboxFrom) status = 'sandbox_sender_blocked';
+    else if (cfg.isPlaceholderFrom) status = 'placeholder_sender';
+    else status = 'missing_from_email';
+    return {
+      ready: false,
+      verified: false,
+      status,
+      senderDomain: cfg.senderDomain,
+      issues,
+      checkedAt: nowIso,
+    };
+  }
+
+  const cacheKey = `${cfg.senderDomain}:${crypto.createHash('sha256').update(cfg.apiKey).digest('hex').slice(0, 12)}`;
+  if (!options?.forceRefresh && cachedDomainVerification && cachedDomainVerification.cacheKey === cacheKey && Date.now() < cachedDomainVerification.expiresAt) {
+    return cachedDomainVerification.result;
+  }
+
+  try {
+    const res = await fetch('https://api.resend.com/domains', {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${cfg.apiKey}`,
+      },
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      let apiMessage = '';
+      try {
+        const errBody = (await res.json()) as { name?: string; message?: string };
+        apiMessage = String(errBody.name || errBody.message || '').trim();
+      } catch {
+        // ignore parse failure
+      }
+      const isRestricted = /restricted/i.test(apiMessage);
+      const result: SenderVerificationResult = {
+        ready: false,
+        verified: false,
+        status: isRestricted ? 'api_key_restricted' : 'verification_error',
+        senderDomain: cfg.senderDomain,
+        issues: [
+          isRestricted
+            ? `Cannot verify sender domain "${cfg.senderDomain}" because RESEND_API_KEY is restricted (sending-only). Confirm domain verification in Resend or use a key with domain-read access.`
+            : `Resend rejected domain verification check (HTTP ${res.status}). Check RESEND_API_KEY.`,
+        ],
+        checkedAt: nowIso,
+      };
+      cachedDomainVerification = { cacheKey, expiresAt: Date.now() + 60_000, result };
+      return result;
+    }
+
+    if (!res.ok) {
+      const result: SenderVerificationResult = {
+        ready: false,
+        verified: false,
+        status: 'verification_error',
+        senderDomain: cfg.senderDomain,
+        issues: [`Unable to verify sender domain "${cfg.senderDomain}" with Resend (HTTP ${res.status}).`],
+        checkedAt: nowIso,
+      };
+      cachedDomainVerification = { cacheKey, expiresAt: Date.now() + 30_000, result };
+      return result;
+    }
+
+    const body = (await res.json()) as {
+      data?: Array<{ name?: string; status?: string }>;
+    };
+    const domains = Array.isArray(body.data) ? body.data : [];
+    const targetDomain = cfg.senderDomain.toLowerCase();
+    const matched = domains.find((d) => {
+      const domainName = String(d.name || '').trim().toLowerCase();
+      return domainName && (targetDomain === domainName || targetDomain.endsWith(`.${domainName}`));
+    });
+
+    if (!matched) {
+      const result: SenderVerificationResult = {
+        ready: false,
+        verified: false,
+        status: 'domain_not_found',
+        senderDomain: cfg.senderDomain,
+        issues: [
+          `Sender domain "${cfg.senderDomain}" is not added in your Resend account. Add and verify it in Resend before enabling customer emails.`,
+        ],
+        checkedAt: nowIso,
+      };
+      cachedDomainVerification = { cacheKey, expiresAt: Date.now() + 60_000, result };
+      return result;
+    }
+
+    const domainStatus = String(matched.status || '').trim().toLowerCase();
+    if (domainStatus !== 'verified') {
+      const result: SenderVerificationResult = {
+        ready: false,
+        verified: false,
+        status: 'domain_not_verified',
+        senderDomain: cfg.senderDomain,
+        issues: [
+          `Sender domain "${cfg.senderDomain}" has status "${domainStatus || 'unverified'}" in Resend. Complete DNS verification before sending customer emails.`,
+        ],
+        checkedAt: nowIso,
+      };
+      cachedDomainVerification = { cacheKey, expiresAt: Date.now() + 60_000, result };
+      return result;
+    }
+
+    const result: SenderVerificationResult = {
+      ready: true,
+      verified: true,
+      status: 'verified',
+      senderDomain: cfg.senderDomain,
+      issues: [],
+      checkedAt: nowIso,
+    };
+    cachedDomainVerification = { cacheKey, expiresAt: Date.now() + 5 * 60_000, result };
+    return result;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'network error';
+    return {
+      ready: false,
+      verified: false,
+      status: 'verification_error',
+      senderDomain: cfg.senderDomain,
+      issues: [`Failed to contact Resend domain verification API: ${msg}`],
+      checkedAt: nowIso,
+    };
+  }
 }
 
 export function maskEmail(email: string): string {
@@ -324,7 +548,8 @@ export function handleHealth(_req: ApiRequest, res: ApiResponse): void {
   sendJson(res, 200, {
     ok: true,
     aiConfigured: Boolean(getGeminiClient()),
-    emailConfigured: emailCfg.resendConfigured,
+    emailNotificationsEnabled: emailCfg.enabled,
+    emailConfigured: emailCfg.enabled && emailCfg.resendConfigured,
     razorpayConfigured: Boolean(
       process.env.RAZORPAY_KEY_ID &&
         process.env.RAZORPAY_KEY_SECRET &&
@@ -339,12 +564,20 @@ export async function handleNotificationsStatus(req: ApiRequest, res: ApiRespons
   const cfg = getNotificationConfig();
   const decoded = await verifyFirebaseIdToken(getHeader(req, 'authorization'));
   const adminAuthed = Boolean(decoded && isVerifiedAdminToken(decoded));
+  const verification = await verifyResendSenderDomain();
   sendJson(res, 200, {
-    resendConfigured: cfg.resendConfigured,
-    fromConfigured: cfg.fromConfigured,
-    adminConfigured: Boolean(cfg.adminEmail),
+    enabled: cfg.enabled,
+    disabled: !cfg.enabled,
+    resendConfigured: cfg.enabled && cfg.resendConfigured,
+    fromConfigured: cfg.enabled && cfg.fromConfigured,
+    isSandboxFrom: cfg.enabled ? cfg.isSandboxFrom : false,
+    senderDomain: adminAuthed && cfg.enabled ? cfg.senderDomain : undefined,
+    senderDomainVerified: verification.verified,
+    senderDomainStatus: verification.status,
+    adminConfigured: cfg.adminEmailConfigured,
     recipientHint: adminAuthed ? cfg.adminEmail : maskEmail(cfg.adminEmail),
-    fromSender: adminAuthed ? cfg.fromEmail : undefined,
+    fromSender: adminAuthed && cfg.enabled ? cfg.fromEmail : undefined,
+    configIssues: adminAuthed ? verification.issues : undefined,
     provider: 'resend',
   });
 }
@@ -396,6 +629,17 @@ export async function handleNotificationsNewOrder(req: ApiRequest, res: ApiRespo
   }
 
   const cfg = getNotificationConfig();
+  if (!cfg.enabled) {
+    sendJson(res, 200, {
+      ok: true,
+      status: 'disabled',
+      disabled: true,
+      recipient: cfg.adminEmail || '',
+      reason: 'Email notifications are disabled. Order was saved safely in Firestore.',
+    });
+    return;
+  }
+
   if (!cfg.resendConfigured || !cfg.adminEmail) {
     sendJson(res, 503, {
       ok: false,
@@ -500,6 +744,16 @@ export async function handleNotificationsTest(req: ApiRequest, res: ApiResponse)
   }
 
   const cfg = getNotificationConfig();
+  if (!cfg.enabled) {
+    sendJson(res, 200, {
+      ok: false,
+      disabled: true,
+      configured: false,
+      error: 'Email notifications are disabled. No Resend email delivery was attempted.',
+    });
+    return;
+  }
+
   if (!cfg.resendConfigured) {
     sendJson(res, 503, {
       ok: false,
