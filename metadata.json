@@ -1,0 +1,6 @@
+{
+  "name": "AASIM SUPER MARKET",
+  "description": "A luxury AI-powered digital supermarket offering farm-fresh produce, artisanal pantry staples, 3D product showcases, bilingual English and Tamil shopping, real-time order tracking, and a Firebase-powered admin suite.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

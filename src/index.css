@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", "Noto Sans Tamil", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Tamil", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-emerald-deep: #063729;
+  --color-emerald-forest: #0b4f3b;
+  --color-emerald-soft: #136b51;
+  --color-gold-champagne: #c6a25e;
+  --color-gold-muted: #9e7e3e;
+  --color-gold-pale: #f2ead8;
+  --color-ivory: #faf8f3;
+  --color-ivory-warm: #f2eee4;
+  --color-charcoal: #161918;
+  --color-charcoal-muted: #4b524f;
+  --color-hairline: #e4dfd2;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: var(--color-ivory);
+    color: var(--color-charcoal);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  h1, h2 {
+    text-wrap: balance;
+  }
+
+  /* Tabular figures for prices, quantities, SKUs, and analytics */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.font-tamil {
+  font-family: "Noto Sans Tamil", "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}

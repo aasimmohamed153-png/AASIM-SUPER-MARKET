@@ -1,0 +1,331 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'aasim.mohamed153@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    // Validation Blueprints
+    function isValidProduct(d) {
+      return d.keys().hasAll(['sku', 'slug', 'name', 'categoryId', 'brand', 'price', 'mrp', 'gstRate', 'stock', 'unit', 'updatedAt'])
+        && d.keys().hasOnly(['sku', 'slug', 'name', 'nameTa', 'description', 'descriptionTa', 'categoryId', 'brand', 'price', 'mrp', 'gstRate', 'stock', 'unit', 'origin', 'imageUrl', 'rating', 'featured', 'bestseller', 'specialOffer', 'updatedAt'])
+        && d.sku is string && d.sku.size() >= 1 && d.sku.size() <= 40
+        && d.slug is string && d.slug.size() >= 1 && d.slug.size() <= 100
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 140
+        && d.categoryId is string && d.categoryId.size() >= 1 && d.categoryId.size() <= 64
+        && d.brand is string && d.brand.size() >= 1 && d.brand.size() <= 80
+        && d.price is number && d.price >= 0 && d.price <= 1000000
+        && d.mrp is number && d.mrp >= 0 && d.mrp <= 1000000
+        && d.gstRate is number && d.gstRate >= 0 && d.gstRate <= 28
+        && d.stock is number && d.stock >= 0 && d.stock <= 1000000
+        && d.unit is string && d.unit.size() >= 1 && d.unit.size() <= 40
+        && (!('nameTa' in d) || (d.nameTa is string && d.nameTa.size() <= 180))
+        && (!('description' in d) || (d.description is string && d.description.size() <= 800))
+        && (!('descriptionTa' in d) || (d.descriptionTa is string && d.descriptionTa.size() <= 1000))
+        && (!('origin' in d) || (d.origin is string && d.origin.size() <= 80))
+        && (!('imageUrl' in d) || (d.imageUrl is string && d.imageUrl.size() <= 300))
+        && (!('rating' in d) || (d.rating is number && d.rating >= 0 && d.rating <= 5))
+        && (!('featured' in d) || d.featured is bool)
+        && (!('bestseller' in d) || d.bestseller is bool)
+        && (!('specialOffer' in d) || d.specialOffer is bool)
+        && d.updatedAt == request.time;
+    }
+
+    function isValidCategory(d) {
+      return d.keys().hasAll(['name', 'sortOrder'])
+        && d.keys().hasOnly(['name', 'nameTa', 'description', 'imageUrl', 'sortOrder'])
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 80
+        && d.sortOrder is number && d.sortOrder >= 0 && d.sortOrder <= 999
+        && (!('nameTa' in d) || (d.nameTa is string && d.nameTa.size() <= 120))
+        && (!('description' in d) || (d.description is string && d.description.size() <= 240))
+        && (!('imageUrl' in d) || (d.imageUrl is string && d.imageUrl.size() <= 300));
+    }
+
+    function isValidBrand(d) {
+      return d.keys().hasAll(['name'])
+        && d.keys().hasOnly(['name', 'origin', 'specialty'])
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 80
+        && (!('origin' in d) || (d.origin is string && d.origin.size() <= 80))
+        && (!('specialty' in d) || (d.specialty is string && d.specialty.size() <= 140));
+    }
+
+    function isValidCoupon(d) {
+      return d.keys().hasAll(['code', 'type', 'value', 'minOrder', 'active'])
+        && d.keys().hasOnly(['code', 'type', 'value', 'minOrder', 'maxDiscount', 'active', 'description'])
+        && d.code is string && d.code.size() >= 2 && d.code.size() <= 32
+        && d.type in ['percent', 'flat']
+        && d.value is number && d.value > 0 && d.value <= 50000
+        && d.minOrder is number && d.minOrder >= 0 && d.minOrder <= 500000
+        && (!('maxDiscount' in d) || (d.maxDiscount is number && d.maxDiscount >= 0 && d.maxDiscount <= 100000))
+        && d.active is bool
+        && (!('description' in d) || (d.description is string && d.description.size() <= 180));
+    }
+
+    function isValidOrder(d) {
+      return d.keys().hasAll(['orderNumber', 'userId', 'customerName', 'customerPhone', 'addressLine', 'city', 'pincode', 'paymentMethod', 'paymentStatus', 'status', 'subtotal', 'discount', 'gstTotal', 'deliveryFee', 'grandTotal', 'itemCount', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['orderNumber', 'userId', 'customerName', 'customerEmail', 'customerPhone', 'addressLine', 'city', 'pincode', 'paymentMethod', 'paymentStatus', 'status', 'couponCode', 'subtotal', 'discount', 'gstTotal', 'deliveryFee', 'grandTotal', 'itemCount', 'trackingNote', 'createdAt', 'updatedAt'])
+        && d.orderNumber is string && d.orderNumber.size() >= 4 && d.orderNumber.size() <= 40
+        && d.userId is string && d.userId.size() >= 1 && d.userId.size() <= 128
+        && d.customerName is string && d.customerName.size() >= 2 && d.customerName.size() <= 100
+        && (!('customerEmail' in d) || (d.customerEmail is string && d.customerEmail.size() <= 160))
+        && d.customerPhone is string && d.customerPhone.size() >= 7 && d.customerPhone.size() <= 24
+        && d.addressLine is string && d.addressLine.size() >= 5 && d.addressLine.size() <= 240
+        && d.city is string && d.city.size() >= 2 && d.city.size() <= 80
+        && d.pincode is string && d.pincode.matches('^[0-9]{6}$')
+        && d.paymentMethod in ['cod', 'upi', 'razorpay']
+        && d.paymentStatus in ['pending', 'paid', 'failed']
+        && d.status in ['placed', 'packed', 'out_for_delivery', 'delivered', 'cancelled']
+        && (!('couponCode' in d) || (d.couponCode is string && d.couponCode.size() <= 32))
+        && d.subtotal is number && d.subtotal >= 0 && d.subtotal <= 5000000
+        && d.discount is number && d.discount >= 0 && d.discount <= 500000
+        && d.gstTotal is number && d.gstTotal >= 0 && d.gstTotal <= 500000
+        && d.deliveryFee is number && d.deliveryFee >= 0 && d.deliveryFee <= 5000
+        && d.grandTotal is number && d.grandTotal >= 0 && d.grandTotal <= 6000000
+        && d.itemCount is number && d.itemCount >= 1 && d.itemCount <= 500
+        && (!('trackingNote' in d) || (d.trackingNote is string && d.trackingNote.size() <= 240))
+        && d.createdAt is timestamp
+        && d.updatedAt == request.time;
+    }
+
+    function isValidOrderItem(d) {
+      return d.keys().hasAll(['productId', 'name', 'quantity', 'unitPrice', 'gstRate', 'lineTotal'])
+        && d.keys().hasOnly(['productId', 'name', 'variant', 'quantity', 'unitPrice', 'gstRate', 'lineTotal'])
+        && d.productId is string && d.productId.size() >= 1 && d.productId.size() <= 64
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 140
+        && (!('variant' in d) || (d.variant is string && d.variant.size() <= 60))
+        && d.quantity is number && d.quantity >= 1 && d.quantity <= 200
+        && d.unitPrice is number && d.unitPrice >= 0 && d.unitPrice <= 1000000
+        && d.gstRate is number && d.gstRate >= 0 && d.gstRate <= 28
+        && d.lineTotal is number && d.lineTotal >= 0 && d.lineTotal <= 5000000;
+    }
+
+    function isValidReview(d) {
+      return d.keys().hasAll(['productId', 'authorId', 'authorName', 'rating', 'comment', 'createdAt'])
+        && d.keys().hasOnly(['productId', 'authorId', 'authorName', 'rating', 'comment', 'createdAt'])
+        && d.productId is string && d.productId.size() >= 1 && d.productId.size() <= 64
+        && d.authorId == request.auth.uid
+        && d.authorName is string && d.authorName.size() >= 1 && d.authorName.size() <= 80
+        && d.rating is number && d.rating >= 1 && d.rating <= 5
+        && d.comment is string && d.comment.size() >= 3 && d.comment.size() <= 500
+        && d.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(d, userId) {
+      return d.keys().hasAll(['userId', 'displayName', 'updatedAt'])
+        && d.keys().hasOnly(['userId', 'displayName', 'email', 'phone', 'language', 'membershipTier', 'updatedAt'])
+        && d.userId == userId
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 100
+        && (!('email' in d) || (d.email is string && d.email.size() <= 160))
+        && (!('phone' in d) || (d.phone is string && d.phone.size() <= 24))
+        && (!('language' in d) || d.language in ['en', 'ta'])
+        && (!('membershipTier' in d) || d.membershipTier in ['standard', 'emerald_gold'])
+        && d.updatedAt == request.time;
+    }
+
+    function isValidAddress(d, userId) {
+      return d.keys().hasAll(['userId', 'label', 'recipient', 'phone', 'line1', 'city', 'pincode'])
+        && d.keys().hasOnly(['userId', 'label', 'recipient', 'phone', 'line1', 'city', 'pincode', 'isDefault'])
+        && d.userId == userId
+        && d.label is string && d.label.size() >= 1 && d.label.size() <= 40
+        && d.recipient is string && d.recipient.size() >= 2 && d.recipient.size() <= 100
+        && d.phone is string && d.phone.size() >= 7 && d.phone.size() <= 24
+        && d.line1 is string && d.line1.size() >= 5 && d.line1.size() <= 200
+        && d.city is string && d.city.size() >= 2 && d.city.size() <= 80
+        && d.pincode is string && d.pincode.matches('^[0-9]{6}$')
+        && (!('isDefault' in d) || d.isDefault is bool);
+    }
+
+    function isValidWishlistItem(d, userId) {
+      return d.keys().hasAll(['userId', 'productId', 'addedAt'])
+        && d.keys().hasOnly(['userId', 'productId', 'addedAt'])
+        && d.userId == userId
+        && d.productId is string && d.productId.size() >= 1 && d.productId.size() <= 64
+        && d.addedAt is timestamp;
+    }
+
+    function isValidNewsletter(d) {
+      return d.keys().hasAll(['email', 'createdAt'])
+        && d.keys().hasOnly(['email', 'language', 'createdAt'])
+        && d.email is string && d.email.size() >= 5 && d.email.size() <= 160 && d.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && (!('language' in d) || d.language in ['en', 'ta'])
+        && d.createdAt == request.time;
+    }
+
+    function isValidSettings(d) {
+      return d.keys().hasAll(['freeDeliveryThreshold', 'deliveryFee', 'updatedAt'])
+        && d.keys().hasOnly(['announcement', 'announcementTa', 'freeDeliveryThreshold', 'deliveryFee', 'supportPhone', 'supportEmail', 'updatedAt'])
+        && (!('announcement' in d) || (d.announcement is string && d.announcement.size() <= 180))
+        && (!('announcementTa' in d) || (d.announcementTa is string && d.announcementTa.size() <= 240))
+        && d.freeDeliveryThreshold is number && d.freeDeliveryThreshold >= 0 && d.freeDeliveryThreshold <= 50000
+        && d.deliveryFee is number && d.deliveryFee >= 0 && d.deliveryFee <= 1000
+        && (!('supportPhone' in d) || (d.supportPhone is string && d.supportPhone.size() <= 30))
+        && (!('supportEmail' in d) || (d.supportEmail is string && d.supportEmail.size() <= 120))
+        && d.updatedAt == request.time;
+    }
+
+    // Connection probe
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Admin roster (read self only; write restricted to console/existing admins)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
+    }
+
+    // Public catalog collections
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create, update: if isValidId(productId) && isAdmin() && isValidProduct(incoming());
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create, update: if isValidId(categoryId) && isAdmin() && isValidCategory(incoming());
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /brands/{brandId} {
+      allow get: if isValidId(brandId);
+      allow list: if true;
+      allow create, update: if isValidId(brandId) && isAdmin() && isValidBrand(incoming());
+      allow delete: if isValidId(brandId) && isAdmin();
+    }
+
+    // Coupons: single-code lookup allowed for checkout, list/write admin-only
+    match /coupons/{couponId} {
+      allow get: if isValidId(couponId);
+      allow list: if isAdmin();
+      allow create, update: if isValidId(couponId) && isAdmin() && isValidCoupon(incoming());
+      allow delete: if isValidId(couponId) && isAdmin();
+    }
+
+    // Store settings
+    match /settings/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create, update: if isValidId(docId) && isAdmin() && isValidSettings(incoming());
+      allow delete: if false;
+    }
+
+    // Orders (strictly isolated to owner or admin)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(orderId)
+        && isSignedIn()
+        && isValidOrder(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'placed'
+        && incoming().paymentStatus == 'pending'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(orderId) && isSignedIn() && isValidOrder(incoming()) && (
+        isAdmin() || (
+          existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && existing().status == 'placed'
+          && incoming().status == 'cancelled'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(orderId) && isAdmin();
+
+      // Master Gate: order line items inherit parent order ownership
+      match /items/{itemId} {
+        allow get: if isValidId(orderId) && isValidId(itemId) && isSignedIn() && (
+          get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid || isAdmin()
+        );
+        allow list: if isSignedIn() && (
+          get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid || isAdmin()
+        );
+        allow create: if isValidId(orderId) && isValidId(itemId)
+          && isSignedIn()
+          && isValidOrderItem(incoming())
+          && (
+            (existsAfter(/databases/$(database)/documents/orders/$(orderId)) && getAfter(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid)
+            || isAdmin()
+          );
+        allow update, delete: if isValidId(orderId) && isValidId(itemId) && isAdmin();
+      }
+    }
+
+    // Reviews
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isValidId(reviewId)
+        && isVerified()
+        && isValidReview(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(reviewId) && isSignedIn() && isValidReview(incoming()) && (
+        isAdmin() || (
+          existing().authorId == request.auth.uid
+          && incoming().authorId == existing().authorId
+          && incoming().productId == existing().productId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment'])
+        )
+      );
+      allow delete: if isValidId(reviewId) && isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    // Private User Profiles (PII isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming(), userId) && (
+        !('membershipTier' in incoming()) || incoming().membershipTier == 'standard' || isAdmin()
+      );
+      allow update: if isValidId(userId) && isSignedIn() && isValidUserProfile(incoming(), userId) && (
+        isAdmin() || (
+          isOwner(userId)
+          && incoming().userId == existing().userId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'phone', 'language', 'updatedAt'])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /addresses/{addressId} {
+        allow get: if isValidId(userId) && isValidId(addressId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create, update: if isValidId(userId) && isValidId(addressId) && isOwner(userId) && isValidAddress(incoming(), userId);
+        allow delete: if isValidId(userId) && isValidId(addressId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /wishlist/{productId} {
+        allow get: if isValidId(userId) && isValidId(productId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(productId) && isOwner(userId) && isValidWishlistItem(incoming(), userId) && incoming().addedAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(productId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // Newsletter subscriptions
+    match /newsletter/{subId} {
+      allow create: if isValidId(subId) && isValidNewsletter(incoming());
+      allow get, list, delete: if isAdmin();
+    }
+  }
+}

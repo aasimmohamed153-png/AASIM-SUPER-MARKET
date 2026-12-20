@@ -1,0 +1,376 @@
+import {
+  collection,
+  doc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from 'firebase/firestore';
+import { ArrowLeft, Heart, Minus, Plus, ShoppingBag, Star } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ProductCard } from '../components/ProductCard';
+import { ResilientImage } from '../components/ResilientImage';
+import { useStore } from '../context/StoreContext';
+import { useT } from '../i18n/translations';
+import { db } from '../lib/firebase';
+import { formatDateShort, formatINR } from '../lib/format';
+import { Review } from '../types/store';
+
+export function ProductDetailPage() {
+  const { slug } = useParams();
+  const {
+    language,
+    products,
+    addToCart,
+    wishlistIds,
+    toggleWishlist,
+    recentlyViewedIds,
+    markViewed,
+    user,
+    showToast,
+  } = useStore();
+  const t = useT(language);
+
+  const product = useMemo(
+    () => products.find((p) => p.slug === slug || p.id === slug),
+    [products, slug]
+  );
+
+  const [variantIdx, setVariantIdx] = useState(0);
+  const [qty, setQty] = useState(1);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewText, setReviewText] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    setVariantIdx(0);
+    setQty(1);
+    if (product) {
+      markViewed(product.id);
+    }
+  }, [product?.id, markViewed]);
+
+  useEffect(() => {
+    if (!product) return;
+    let cancelled = false;
+    async function loadReviews() {
+      try {
+        const q = query(
+          collection(db, 'reviews'),
+          where('productId', '==', product!.id),
+          orderBy('createdAt', 'desc'),
+          limit(20)
+        );
+        const snap = await getDocs(q);
+        if (!cancelled) {
+          setReviews(
+            snap.docs.map((d) => {
+              const data = d.data() as Record<string, unknown>;
+              const ts = data.createdAt as { toDate?: () => Date } | undefined;
+              return {
+                id: d.id,
+                productId: String(data.productId ?? ''),
+                authorId: String(data.authorId ?? ''),
+                authorName: String(data.authorName ?? 'Customer'),
+                rating: Number(data.rating ?? 5),
+                comment: String(data.comment ?? ''),
+                createdAt: ts?.toDate ? ts.toDate() : null,
+              };
+            })
+          );
+        }
+      } catch {
+        // leave empty if no index or unseeded
+      }
+    }
+    loadReviews();
+    return () => {
+      cancelled = true;
+    };
+  }, [product]);
+
+  if (!product) {
+    return (
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-20 text-center">
+        <h1 className="font-display text-2xl font-semibold text-[#063729] mb-3">Product not found</h1>
+        <Link to="/shop" className="text-sm font-medium text-[#063729] underline">
+          Return to catalog
+        </Link>
+      </div>
+    );
+  }
+
+  const activeVariant = product.variants?.[variantIdx];
+  const displayPrice = Math.max(1, product.price + (activeVariant?.priceDelta ?? 0));
+  const displayMrp = Math.max(displayPrice, product.mrp + (activeVariant?.mrpDelta ?? 0));
+  const variantLabel = activeVariant ? activeVariant.label : product.unit;
+  const saved = wishlistIds.includes(product.id);
+  const related = products.filter((p) => p.categoryId === product.categoryId && p.id !== product.id).slice(0, 4);
+  const recent = recentlyViewedIds
+    .filter((id) => id !== product.id)
+    .map((id) => products.find((p) => p.id === id))
+    .filter(Boolean)
+    .slice(0, 4);
+
+  const handleAddReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) {
+      showToast('Please sign in to post a review.');
+      return;
+    }
+    if (reviewText.trim().length < 3) return;
+    setSubmitting(true);
+    try {
+      const reviewId = `rev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      await setDoc(doc(db, 'reviews', reviewId), {
+        productId: product.id,
+        authorId: user.uid,
+        authorName: (user.displayName || user.email?.split('@')[0] || 'Customer').slice(0, 80),
+        rating: reviewRating,
+        comment: reviewText.trim().slice(0, 500),
+        createdAt: serverTimestamp(),
+      });
+      setReviews((prev) => [
+        {
+          id: reviewId,
+          productId: product.id,
+          authorId: user.uid,
+          authorName: user.displayName || 'Customer',
+          rating: reviewRating,
+          comment: reviewText.trim(),
+          createdAt: new Date(),
+        },
+        ...prev,
+      ]);
+      setReviewText('');
+      showToast('Review published');
+    } catch {
+      showToast('Verify your email account to post reviews.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
+      <Link
+        to="/shop"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4B524F] hover:text-[#063729] mb-8"
+      >
+        <ArrowLeft className="w-3.5 h-3.5" /> Back to catalog
+      </Link>
+
+      {/* Contiguous Purchase Module */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 mb-16">
+        <div className="lg:col-span-6">
+          <div className="sticky top-24 aspect-[4/3] bg-[#F2EEE4] border border-[#E4DFD2] rounded-2xl overflow-hidden">
+            <ResilientImage
+              src={product.imageUrl}
+              alt={product.name}
+              className="w-full h-full object-cover"
+            />
+          </div>
+        </div>
+
+        <div className="lg:col-span-6 flex flex-col">
+          <p className="text-xs font-medium text-[#9E7E3E] mb-2">
+            {product.brand} · {product.origin} · SKU {product.sku}
+          </p>
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#063729] leading-tight mb-2">
+            {language === 'ta' ? product.nameTa : product.name}
+          </h1>
+          <p className="text-xs text-[#666E6A] mb-5">
+            {product.rating.toFixed(1)} ★ · GST {product.gstRate}% ·{' '}
+            {product.stock === 0 ? t.outOfStock : `${product.stock} units available`}
+          </p>
+
+          <div className="flex items-baseline gap-3 mb-6 pb-6 border-b border-[#E4DFD2]">
+            <span className="font-display text-3xl font-semibold text-[#063729] tabular-nums">
+              {formatINR(displayPrice)}
+            </span>
+            {displayMrp > displayPrice && (
+              <>
+                <span className="text-base text-[#7E8581] line-through tabular-nums">
+                  {formatINR(displayMrp)}
+                </span>
+                <span className="text-xs font-medium text-[#9E7E3E] tabular-nums">
+                  Save {formatINR(displayMrp - displayPrice)}
+                </span>
+              </>
+            )}
+          </div>
+
+          <p className="text-sm text-[#353C39] leading-relaxed mb-7">
+            {language === 'ta' ? product.descriptionTa : product.description}
+          </p>
+
+          {/* Variants */}
+          {product.variants && product.variants.length > 0 && (
+            <div className="mb-7">
+              <p className="text-xs font-semibold text-[#161918] mb-2.5">Select Pack Size</p>
+              <div className="flex flex-wrap gap-2">
+                {product.variants.map((v, i) => (
+                  <button
+                    key={v.label}
+                    type="button"
+                    onClick={() => setVariantIdx(i)}
+                    className={`px-4 py-2 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                      variantIdx === i
+                        ? 'bg-[#063729] text-white border-[#063729]'
+                        : 'bg-white text-[#161918] border-[#D8D1C2] hover:border-[#063729]'
+                    }`}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Quantity & Actions */}
+          <div className="flex flex-wrap items-center gap-3 mb-8">
+            <div className="inline-flex items-center border border-[#D8D1C2] rounded-lg bg-white">
+              <button
+                type="button"
+                onClick={() => setQty((q) => Math.max(1, q - 1))}
+                className="px-3.5 py-3 text-[#063729] hover:bg-[#F2EEE4] cursor-pointer"
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+              <span className="px-4 text-sm font-semibold tabular-nums">{qty}</span>
+              <button
+                type="button"
+                onClick={() => setQty((q) => Math.min(Math.max(1, product.stock), q + 1))}
+                className="px-3.5 py-3 text-[#063729] hover:bg-[#F2EEE4] cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={product.stock === 0}
+              onClick={() => addToCart(product, variantLabel, displayPrice, displayMrp, qty)}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#063729] text-[#FAF8F3] text-sm font-medium rounded-lg hover:bg-[#0B4F3B] transition-colors disabled:opacity-40 cursor-pointer"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              {product.stock === 0 ? t.outOfStock : `${t.addToBag} · ${formatINR(displayPrice * qty)}`}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => toggleWishlist(product.id)}
+              aria-label="Toggle wishlist"
+              className="p-3 rounded-lg border border-[#D8D1C2] bg-white text-[#063729] hover:border-[#063729] cursor-pointer"
+            >
+              <Heart className="w-5 h-5" fill={saved ? '#063729' : 'none'} />
+            </button>
+          </div>
+
+          <div className="bg-[#F2EEE4] border border-[#E4DFD2] rounded-xl p-5 text-xs text-[#353C39] space-y-2">
+            <p><strong>Delivery:</strong> Free express shipping on orders above ₹499 (₹29 below ₹499).</p>
+            <p><strong>Tax Slab:</strong> GST {product.gstRate}% calculated transparently at checkout with downloadable invoice.</p>
+            <p><strong>Freshness Promise:</strong> Direct farm-to-dispatch handling with temperature-controlled packaging.</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Reviews */}
+      <section className="py-12 border-t border-[#E4DFD2]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+          <div className="lg:col-span-5">
+            <h2 className="font-display text-2xl font-semibold text-[#063729] mb-2">
+              Customer Reviews
+            </h2>
+            <p className="text-sm text-[#4B524F] mb-6">
+              Share your experience with {product.name}.
+            </p>
+            <form onSubmit={handleAddReview} className="bg-white border border-[#E4DFD2] rounded-xl p-5 space-y-4">
+              <div className="flex items-center gap-1.5">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setReviewRating(star)}
+                    className="p-1 cursor-pointer"
+                    aria-label={`Rate ${star} stars`}
+                  >
+                    <Star
+                      className="w-5 h-5 text-[#C6A25E]"
+                      fill={star <= reviewRating ? '#C6A25E' : 'none'}
+                    />
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={3}
+                value={reviewText}
+                onChange={(e) => setReviewText(e.target.value)}
+                placeholder={user ? 'Write your review...' : 'Sign in to leave a verified review.'}
+                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg focus:outline-none focus:border-[#063729]"
+              />
+              <button
+                type="submit"
+                disabled={submitting || !reviewText.trim()}
+                className="px-5 py-2.5 bg-[#063729] text-white text-xs font-medium rounded-lg hover:bg-[#0B4F3B] disabled:opacity-40 cursor-pointer"
+              >
+                {submitting ? 'Submitting...' : 'Submit Review'}
+              </button>
+            </form>
+          </div>
+
+          <div className="lg:col-span-7 space-y-4">
+            {reviews.length === 0 ? (
+              <p className="text-sm text-[#666E6A] py-6">
+                No customer reviews posted yet. Be the first to review this provision.
+              </p>
+            ) : (
+              reviews.map((r) => (
+                <div key={r.id} className="bg-white border border-[#E4DFD2] rounded-xl p-5">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="font-display text-sm font-semibold text-[#063729]">
+                      {r.authorName}
+                    </span>
+                    <span className="text-xs text-[#666E6A]">
+                      {r.rating}.0 ★ · {formatDateShort(r.createdAt)}
+                    </span>
+                  </div>
+                  <p className="text-sm text-[#353C39] leading-relaxed">{r.comment}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Related Products */}
+      {related.length > 0 && (
+        <section className="py-12 border-t border-[#E4DFD2]">
+          <h2 className="font-display text-2xl font-semibold text-[#063729] mb-8">Related Provisions</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {related.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Recently Viewed */}
+      {recent.length > 0 && (
+        <section className="py-12 border-t border-[#E4DFD2]">
+          <h2 className="font-display text-2xl font-semibold text-[#063729] mb-8">Recently Viewed</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {recent.map((p) =>
+              p ? <ProductCard key={p.id} product={p} /> : null
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
