@@ -15,16 +15,16 @@ export interface VirtualStoreSceneHandle {
 }
 
 const PRODUCT_PALETTE = [
-  0x0b6e4f, // emerald
-  0xc6a25e, // champagne gold
-  0x1d4ed8, // retail blue
+  0x32105f, // royal purple
+  0xd8c3f5, // soft lavender
+  0x7138b8, // luxury violet
   0xd97706, // saffron
-  0xfaf8f3, // ivory pack
+  0xf8f6fc, // pearl white pack
   0xb91c1c, // spice crimson
-  0x0f766e, // teal
+  0x4f46e5, // indigo
   0xeab308, // turmeric yellow
   0x6d28d9, // berry pack
-  0xf3f4f6, // crisp white box
+  0xffffff, // crisp white box
 ];
 
 export function buildVirtualStoreScene(
@@ -87,29 +87,29 @@ export function buildVirtualStoreScene(
 
   // Shared PBR Materials (varied roughness/metalness between adjacent parts)
   const matEmerald = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x063729, roughness: 0.42, metalness: 0.12 })
+    new THREE.MeshStandardMaterial({ color: 0x32105f, roughness: 0.42, metalness: 0.14 })
   );
   const matEmeraldDark = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x04241b, roughness: 0.52, metalness: 0.15 })
+    new THREE.MeshStandardMaterial({ color: 0x1d0b38, roughness: 0.52, metalness: 0.18 })
   );
   const matGold = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xc6a25e, roughness: 0.24, metalness: 0.88 })
+    new THREE.MeshStandardMaterial({ color: 0xd8c3f5, roughness: 0.24, metalness: 0.72 })
   );
   const matIvoryWall = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xf6f3eb, roughness: 0.82, metalness: 0.02 })
+    new THREE.MeshStandardMaterial({ color: 0xf8f6fc, roughness: 0.82, metalness: 0.02 })
   );
   const matInteriorWall = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xf8faf9, roughness: 0.72, metalness: 0.02 })
+    new THREE.MeshStandardMaterial({ color: 0xfaf9fd, roughness: 0.72, metalness: 0.02 })
   );
   const matCeiling = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xf2f4f3, roughness: 0.86, metalness: 0.0 })
+    new THREE.MeshStandardMaterial({ color: 0xf4f1fa, roughness: 0.86, metalness: 0.0 })
   );
   const matShelfWhite = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xf1f4f8, roughness: 0.45, metalness: 0.18 })
+    new THREE.MeshStandardMaterial({ color: 0xf5f2fa, roughness: 0.45, metalness: 0.18 })
   );
-  // Real store inspired blue metal shelf edge-trim
+  // Luxury violet metal shelf edge-trim
   const matShelfBlue = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x154ba8, roughness: 0.36, metalness: 0.42 })
+    new THREE.MeshStandardMaterial({ color: 0x7138b8, roughness: 0.36, metalness: 0.42 })
   );
   const matRoad = trackMat(
     new THREE.MeshStandardMaterial({ color: 0x454a4d, roughness: 0.92, metalness: 0.0 })
@@ -142,7 +142,7 @@ export function buildVirtualStoreScene(
   const matFacadeSign = trackMat(
     new THREE.MeshStandardMaterial({
       map: signTex,
-      emissive: 0x204d3c,
+      emissive: 0x32105f,
       emissiveMap: signTex,
       emissiveIntensity: 0.35,
       roughness: 0.32,
@@ -157,7 +157,7 @@ export function buildVirtualStoreScene(
   // Optical glass material for sliding entrance & storefront bay
   const matGlass = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: 0xdff2ec,
+      color: 0xeee7f8,
       transparent: true,
       opacity: isSoftwareGl ? 0.34 : 0.28,
       roughness: 0.08,
@@ -186,7 +186,7 @@ export function buildVirtualStoreScene(
   scene.add(curb);
 
   // Entry welcome mat (offset on Y to avoid Z-fighting)
-  const matDoormat = trackMat(new THREE.MeshStandardMaterial({ color: 0x063729, roughness: 0.94 }));
+  const matDoormat = trackMat(new THREE.MeshStandardMaterial({ color: 0x32105f, roughness: 0.94 }));
   const welcomeMat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, 0.025, 1.35)), matDoormat);
   welcomeMat.position.set(0, 0.012, 0.72);
   scene.add(welcomeMat);
@@ -585,7 +585,7 @@ export function buildVirtualStoreScene(
     const faceMat = trackMat(
       new THREE.MeshStandardMaterial({
         map: tex,
-        emissive: 0x173c2f,
+        emissive: 0x32105f,
         emissiveMap: tex,
         emissiveIntensity: 0.25,
         roughness: 0.4,

@@ -28,8 +28,8 @@ export function ResilientImage({
 
   if (failed || !src) {
     return (
-      <div className="w-full h-full bg-gradient-to-br from-[#063729] to-[#0E5B44] flex flex-col items-center justify-center p-3 text-center text-[#FAF8F3]">
-        <Package className="w-6 h-6 text-[#C6A25E] mb-1.5 shrink-0" strokeWidth={1.5} />
+      <div className="w-full h-full bg-gradient-to-br from-[#32105F] to-[#1D0B38] flex flex-col items-center justify-center p-3 text-center text-white">
+        <Package className="w-6 h-6 text-[#D8C3F5] mb-1.5 shrink-0" strokeWidth={1.5} />
         {fallbackLabel && (
           <span className="text-[11px] font-medium leading-tight opacity-90 line-clamp-2">
             {fallbackLabel}

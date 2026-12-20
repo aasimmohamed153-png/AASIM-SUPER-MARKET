@@ -26,7 +26,7 @@ export function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 left-4 z-50 inline-flex items-center gap-2 rounded-lg bg-[#92400E] text-[#FAF8F3] px-3.5 py-2 text-xs font-medium shadow-lg no-print"
+      className="fixed bottom-4 left-4 z-50 inline-flex items-center gap-2 rounded-lg bg-[#92400E] text-white px-3.5 py-2 text-xs font-medium shadow-lg no-print"
     >
       <WifiOff className="w-3.5 h-3.5 shrink-0" />
       <span>

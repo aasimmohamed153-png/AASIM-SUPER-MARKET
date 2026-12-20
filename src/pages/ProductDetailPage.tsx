@@ -98,8 +98,8 @@ export function ProductDetailPage() {
   if (!product) {
     return (
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-20 text-center">
-        <h1 className="font-display text-2xl font-semibold text-[#063729] mb-3">Product not found</h1>
-        <Link to="/shop" className="text-sm font-medium text-[#063729] underline">
+        <h1 className="font-display text-2xl font-semibold text-[#1D0B38] mb-3">Product not found</h1>
+        <Link to="/shop" className="text-sm font-medium text-[#32105F] hover:text-[#7138B8] underline">
           Return to catalog
         </Link>
       </div>
@@ -161,7 +161,7 @@ export function ProductDetailPage() {
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
       <Link
         to="/shop"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4B524F] hover:text-[#063729] mb-8"
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4F4560] hover:text-[#32105F] transition-colors mb-8"
       >
         <ArrowLeft className="w-3.5 h-3.5" /> Back to catalog
       </Link>
@@ -169,7 +169,7 @@ export function ProductDetailPage() {
       {/* Contiguous Purchase Module */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 mb-16">
         <div className="lg:col-span-6">
-          <div className="sticky top-24 aspect-[4/3] bg-[#F2EEE4] border border-[#E4DFD2] rounded-2xl overflow-hidden">
+          <div className="sticky top-24 aspect-[4/3] bg-[#EEE7F8] border border-[#E3D9F0] rounded-3xl overflow-hidden shadow-luxury">
             <ResilientImage
               src={product.imageUrl}
               alt={product.name}
@@ -179,41 +179,41 @@ export function ProductDetailPage() {
         </div>
 
         <div className="lg:col-span-6 flex flex-col">
-          <p className="text-xs font-medium text-[#9E7E3E] mb-2">
+          <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#7138B8] mb-2">
             {product.brand} · {product.origin} · SKU {product.sku}
           </p>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#063729] leading-tight mb-2">
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1D0B38] leading-tight mb-2">
             {language === 'ta' ? product.nameTa : product.name}
           </h1>
-          <p className="text-xs text-[#666E6A] mb-5">
+          <p className="text-xs text-[#6D637E] mb-5">
             {product.rating.toFixed(1)} ★ · GST {product.gstRate}% ·{' '}
             {product.stock === 0 ? t.outOfStock : `${product.stock} units available`}
           </p>
 
-          <div className="flex items-baseline gap-3 mb-6 pb-6 border-b border-[#E4DFD2]">
-            <span className="font-display text-3xl font-semibold text-[#063729] tabular-nums">
+          <div className="flex items-baseline gap-3 mb-6 pb-6 border-b border-[#E3D9F0]">
+            <span className="font-display text-3xl font-semibold text-[#32105F] tabular-nums">
               {formatINR(displayPrice)}
             </span>
             {displayMrp > displayPrice && (
               <>
-                <span className="text-base text-[#7E8581] line-through tabular-nums">
+                <span className="text-base text-[#6D637E] line-through tabular-nums">
                   {formatINR(displayMrp)}
                 </span>
-                <span className="text-xs font-medium text-[#9E7E3E] tabular-nums">
+                <span className="text-xs font-semibold text-[#7138B8] tabular-nums">
                   Save {formatINR(displayMrp - displayPrice)}
                 </span>
               </>
             )}
           </div>
 
-          <p className="text-sm text-[#353C39] leading-relaxed mb-7">
+          <p className="text-sm text-[#4F4560] leading-relaxed mb-7">
             {language === 'ta' ? product.descriptionTa : product.description}
           </p>
 
           {/* Variants */}
           {product.variants && product.variants.length > 0 && (
             <div className="mb-7">
-              <p className="text-xs font-semibold text-[#161918] mb-2.5">Select Pack Size</p>
+              <p className="text-xs font-semibold text-[#1B1426] mb-2.5">Select Pack Size</p>
               <div className="flex flex-wrap gap-2">
                 {product.variants.map((v, i) => (
                   <button
@@ -222,8 +222,8 @@ export function ProductDetailPage() {
                     onClick={() => setVariantIdx(i)}
                     className={`px-4 py-2 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
                       variantIdx === i
-                        ? 'bg-[#063729] text-white border-[#063729]'
-                        : 'bg-white text-[#161918] border-[#D8D1C2] hover:border-[#063729]'
+                        ? 'bg-[#32105F] text-white border-[#32105F]'
+                        : 'bg-white text-[#1B1426] border-[#D5C7E8] hover:border-[#7138B8]'
                     }`}
                   >
                     {v.label}
@@ -235,19 +235,19 @@ export function ProductDetailPage() {
 
           {/* Quantity & Actions */}
           <div className="flex flex-wrap items-center gap-3 mb-8">
-            <div className="inline-flex items-center border border-[#D8D1C2] rounded-lg bg-white">
+            <div className="inline-flex items-center border border-[#D5C7E8] rounded-lg bg-white overflow-hidden">
               <button
                 type="button"
                 onClick={() => setQty((q) => Math.max(1, q - 1))}
-                className="px-3.5 py-3 text-[#063729] hover:bg-[#F2EEE4] cursor-pointer"
+                className="px-3.5 py-3 text-[#32105F] hover:bg-[#EEE7F8] transition-colors cursor-pointer"
               >
                 <Minus className="w-4 h-4" />
               </button>
-              <span className="px-4 text-sm font-semibold tabular-nums">{qty}</span>
+              <span className="px-4 text-sm font-semibold text-[#1D0B38] tabular-nums">{qty}</span>
               <button
                 type="button"
                 onClick={() => setQty((q) => Math.min(Math.max(1, product.stock), q + 1))}
-                className="px-3.5 py-3 text-[#063729] hover:bg-[#F2EEE4] cursor-pointer"
+                className="px-3.5 py-3 text-[#32105F] hover:bg-[#EEE7F8] transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -257,7 +257,7 @@ export function ProductDetailPage() {
               type="button"
               disabled={product.stock === 0}
               onClick={() => addToCart(product, variantLabel, displayPrice, displayMrp, qty)}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#063729] text-[#FAF8F3] text-sm font-medium rounded-lg hover:bg-[#0B4F3B] transition-colors disabled:opacity-40 cursor-pointer"
+              className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#32105F] text-white text-sm font-medium rounded-lg hover:bg-[#7138B8] transition-colors shadow-[0_8px_22px_-10px_rgba(50,16,95,0.55)] disabled:opacity-40 cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4" />
               {product.stock === 0 ? t.outOfStock : `${t.addToBag} · ${formatINR(displayPrice * qty)}`}
@@ -267,32 +267,32 @@ export function ProductDetailPage() {
               type="button"
               onClick={() => toggleWishlist(product.id)}
               aria-label="Toggle wishlist"
-              className="p-3 rounded-lg border border-[#D8D1C2] bg-white text-[#063729] hover:border-[#063729] cursor-pointer"
+              className="p-3 rounded-lg border border-[#D5C7E8] bg-white text-[#32105F] hover:border-[#7138B8] hover:text-[#7138B8] transition-colors cursor-pointer"
             >
-              <Heart className="w-5 h-5" fill={saved ? '#063729' : 'none'} />
+              <Heart className="w-5 h-5" fill={saved ? '#7138B8' : 'none'} stroke={saved ? '#7138B8' : 'currentColor'} />
             </button>
           </div>
 
-          <div className="bg-[#F2EEE4] border border-[#E4DFD2] rounded-xl p-5 text-xs text-[#353C39] space-y-2">
-            <p><strong>Delivery:</strong> Free express shipping on orders above ₹{settings.freeDeliveryThreshold} (₹{settings.deliveryFee} below ₹{settings.freeDeliveryThreshold}).</p>
-            <p><strong>Dispatch Store:</strong> {settings.storeAddress || '39J3+2H3, Irasaliyapuram St, Ayyapuram, Kadayanallur, Tamil Nadu 627751'} · Phone: <a href={`tel:${settings.supportPhone.replace(/[^+\d]/g, '')}`} className="text-[#063729] font-medium underline tabular-nums">{settings.supportPhone}</a></p>
-            <p><strong>Tax Slab:</strong> GST {product.gstRate}% calculated transparently at checkout with downloadable invoice.</p>
-            <p><strong>Freshness Promise:</strong> Direct farm-to-dispatch handling with temperature-controlled packaging.</p>
+          <div className="bg-[#EEE7F8] border border-[#E3D9F0] rounded-2xl p-5 text-xs text-[#4F4560] space-y-2">
+            <p><strong className="text-[#1D0B38]">Delivery:</strong> Free express shipping on orders above ₹{settings.freeDeliveryThreshold} (₹{settings.deliveryFee} below ₹{settings.freeDeliveryThreshold}).</p>
+            <p><strong className="text-[#1D0B38]">Dispatch Store:</strong> {settings.storeAddress || '39J3+2H3, Irasaliyapuram St, Ayyapuram, Kadayanallur, Tamil Nadu 627751'} · Phone: <a href={`tel:${settings.supportPhone.replace(/[^+\d]/g, '')}`} className="text-[#32105F] font-medium underline tabular-nums">{settings.supportPhone}</a></p>
+            <p><strong className="text-[#1D0B38]">Tax Slab:</strong> GST {product.gstRate}% calculated transparently at checkout with downloadable invoice.</p>
+            <p><strong className="text-[#1D0B38]">Freshness Promise:</strong> Direct farm-to-dispatch handling with temperature-controlled packaging.</p>
           </div>
         </div>
       </div>
 
       {/* Reviews */}
-      <section className="py-12 border-t border-[#E4DFD2]">
+      <section className="py-12 border-t border-[#E3D9F0]">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
           <div className="lg:col-span-5">
-            <h2 className="font-display text-2xl font-semibold text-[#063729] mb-2">
+            <h2 className="font-display text-2xl font-semibold text-[#1D0B38] mb-2">
               Customer Reviews
             </h2>
-            <p className="text-sm text-[#4B524F] mb-6">
+            <p className="text-sm text-[#4F4560] mb-6">
               Share your experience with {product.name}.
             </p>
-            <form onSubmit={handleAddReview} className="bg-white border border-[#E4DFD2] rounded-xl p-5 space-y-4">
+            <form onSubmit={handleAddReview} className="bg-white border border-[#E3D9F0] rounded-2xl p-5 space-y-4 shadow-luxury">
               <div className="flex items-center gap-1.5">
                 {[1, 2, 3, 4, 5].map((star) => (
                   <button
@@ -303,8 +303,8 @@ export function ProductDetailPage() {
                     aria-label={`Rate ${star} stars`}
                   >
                     <Star
-                      className="w-5 h-5 text-[#C6A25E]"
-                      fill={star <= reviewRating ? '#C6A25E' : 'none'}
+                      className="w-5 h-5 text-[#7138B8]"
+                      fill={star <= reviewRating ? '#7138B8' : 'none'}
                     />
                   </button>
                 ))}
@@ -314,12 +314,12 @@ export function ProductDetailPage() {
                 value={reviewText}
                 onChange={(e) => setReviewText(e.target.value)}
                 placeholder={user ? 'Write your review...' : 'Sign in to leave a verified review.'}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg focus:outline-none focus:border-[#063729]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F8F6FC] border border-[#D5C7E8] rounded-lg text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8]"
               />
               <button
                 type="submit"
                 disabled={submitting || !reviewText.trim()}
-                className="px-5 py-2.5 bg-[#063729] text-white text-xs font-medium rounded-lg hover:bg-[#0B4F3B] disabled:opacity-40 cursor-pointer"
+                className="px-5 py-2.5 bg-[#32105F] text-white text-xs font-medium rounded-lg hover:bg-[#7138B8] transition-colors disabled:opacity-40 cursor-pointer"
               >
                 {submitting ? 'Submitting...' : 'Submit Review'}
               </button>
@@ -328,21 +328,21 @@ export function ProductDetailPage() {
 
           <div className="lg:col-span-7 space-y-4">
             {reviews.length === 0 ? (
-              <p className="text-sm text-[#666E6A] py-6">
+              <p className="text-sm text-[#6D637E] py-6">
                 No customer reviews posted yet. Be the first to review this provision.
               </p>
             ) : (
               reviews.map((r) => (
-                <div key={r.id} className="bg-white border border-[#E4DFD2] rounded-xl p-5">
+                <div key={r.id} className="bg-white border border-[#E3D9F0] rounded-2xl p-5 shadow-luxury">
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="font-display text-sm font-semibold text-[#063729]">
+                    <span className="font-display text-sm font-semibold text-[#32105F]">
                       {r.authorName}
                     </span>
-                    <span className="text-xs text-[#666E6A]">
+                    <span className="text-xs text-[#6D637E]">
                       {r.rating}.0 ★ · {formatDateShort(r.createdAt)}
                     </span>
                   </div>
-                  <p className="text-sm text-[#353C39] leading-relaxed">{r.comment}</p>
+                  <p className="text-sm text-[#4F4560] leading-relaxed">{r.comment}</p>
                 </div>
               ))
             )}
@@ -352,9 +352,9 @@ export function ProductDetailPage() {
 
       {/* Related Products */}
       {related.length > 0 && (
-        <section className="py-12 border-t border-[#E4DFD2]">
-          <h2 className="font-display text-2xl font-semibold text-[#063729] mb-8">Related Provisions</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <section className="py-12 border-t border-[#E3D9F0]">
+          <h2 className="font-display text-2xl font-semibold text-[#1D0B38] mb-8">Related Provisions</h2>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
             {related.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
@@ -364,9 +364,9 @@ export function ProductDetailPage() {
 
       {/* Recently Viewed */}
       {recent.length > 0 && (
-        <section className="py-12 border-t border-[#E4DFD2]">
-          <h2 className="font-display text-2xl font-semibold text-[#063729] mb-8">Recently Viewed</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <section className="py-12 border-t border-[#E3D9F0]">
+          <h2 className="font-display text-2xl font-semibold text-[#1D0B38] mb-8">Recently Viewed</h2>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
             {recent.map((p) =>
               p ? <ProductCard key={p.id} product={p} /> : null
             )}

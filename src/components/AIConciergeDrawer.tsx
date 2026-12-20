@@ -116,16 +116,16 @@ export function AIConciergeDrawer() {
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="AI Shopping Concierge">
-      <div className="fixed inset-0 bg-[#061D16]/45" onClick={() => setConciergeOpen(false)} />
-      <aside className="relative w-full max-w-md bg-[#FAF8F3] border-l border-[#E4DFD2] h-full flex flex-col shadow-2xl">
-        <div className="flex items-center justify-between px-6 py-4 bg-[#063729] text-[#FAF8F3]">
+      <div className="fixed inset-0 bg-[#1D0B38]/45 backdrop-blur-[2px]" onClick={() => setConciergeOpen(false)} />
+      <aside className="relative w-full max-w-md bg-[#F8F6FC] border-l border-[#E3D9F0] h-full flex flex-col shadow-2xl">
+        <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-[#1D0B38] to-[#32105F] text-white">
           <div className="flex items-center gap-2.5">
-            <MessageSquare className="w-5 h-5 text-[#C6A25E]" strokeWidth={1.75} />
+            <MessageSquare className="w-5 h-5 text-[#D8C3F5]" strokeWidth={1.75} />
             <div>
               <h2 className="font-display text-base font-semibold leading-tight">
                 {language === 'ta' ? 'ஆசிம் உதவியாளர்' : 'Aasim Concierge'}
               </h2>
-              <p className="text-[11px] text-[#D9CFB7]">
+              <p className="text-[11px] text-[#EDE5FA]">
                 {language === 'ta' ? 'தமிழ் & ஆங்கிலம்' : 'Bilingual Shopping Guide'}
               </p>
             </div>
@@ -134,7 +134,7 @@ export function AIConciergeDrawer() {
             type="button"
             onClick={() => setConciergeOpen(false)}
             aria-label="Close concierge"
-            className="p-2 rounded-lg text-[#FAF8F3] hover:bg-white/10 cursor-pointer"
+            className="p-2 rounded-lg text-white hover:bg-white/10 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -147,10 +147,10 @@ export function AIConciergeDrawer() {
               className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
             >
               <div
-                className={`max-w-[88%] rounded-xl px-4 py-3 text-sm leading-relaxed ${
+                className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                   m.role === 'user'
-                    ? 'bg-[#063729] text-[#FAF8F3]'
-                    : 'bg-white border border-[#E4DFD2] text-[#161918]'
+                    ? 'bg-[#32105F] text-white'
+                    : 'bg-white border border-[#E3D9F0] text-[#1B1426] shadow-sm'
                 }`}
               >
                 {m.text}
@@ -163,13 +163,13 @@ export function AIConciergeDrawer() {
                     return (
                       <div
                         key={p.id}
-                        className="flex items-center justify-between gap-3 bg-white border border-[#E4DFD2] rounded-lg px-3 py-2"
+                        className="flex items-center justify-between gap-3 bg-white border border-[#E3D9F0] rounded-xl px-3 py-2"
                       >
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#161918] truncate">
+                          <p className="text-xs font-semibold text-[#1B1426] truncate">
                             {language === 'ta' ? p.nameTa : p.name}
                           </p>
-                          <p className="text-[11px] text-[#666E6A] tabular-nums">
+                          <p className="text-[11px] text-[#6D637E] tabular-nums">
                             {p.unit} · {formatINR(p.price)}
                           </p>
                         </div>
@@ -177,7 +177,7 @@ export function AIConciergeDrawer() {
                           type="button"
                           onClick={() => addToCart(p)}
                           disabled={p.stock === 0}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium bg-[#063729] text-white rounded-md hover:bg-[#0B4F3B] shrink-0 cursor-pointer disabled:opacity-40"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium bg-[#32105F] text-white rounded-md hover:bg-[#7138B8] transition-colors shrink-0 cursor-pointer disabled:opacity-40"
                         >
                           <Plus className="w-3 h-3" /> Add
                         </button>
@@ -189,18 +189,18 @@ export function AIConciergeDrawer() {
             </div>
           ))}
           {loading && (
-            <div className="text-xs text-[#666E6A] px-1">Preparing recommendations...</div>
+            <div className="text-xs text-[#6D637E] px-1">Preparing recommendations...</div>
           )}
         </div>
 
-        <div className="px-5 py-3 border-t border-[#E4DFD2] bg-white space-y-3">
+        <div className="px-5 py-3 border-t border-[#E3D9F0] bg-white space-y-3">
           <div className="flex flex-wrap gap-1.5">
             {prompts.map((pr) => (
               <button
                 key={pr}
                 type="button"
                 onClick={() => sendMessage(pr)}
-                className="text-[11px] text-[#063729] bg-[#F2EEE4] hover:bg-[#E7E1D2] px-2.5 py-1 rounded-md transition-colors cursor-pointer text-left"
+                className="text-[11px] text-[#32105F] bg-[#EEE7F8] hover:bg-[#E3D9F0] px-2.5 py-1 rounded-md transition-colors cursor-pointer text-left"
               >
                 {pr}
               </button>
@@ -218,7 +218,7 @@ export function AIConciergeDrawer() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={language === 'ta' ? 'சமையல் அல்லது பொருளை கேளுங்கள்...' : 'Ask for a recipe or ingredient...'}
-              className="flex-1 px-3 py-2 text-sm bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg focus:outline-none focus:border-[#063729]"
+              className="flex-1 px-3 py-2 text-sm bg-[#F8F6FC] border border-[#D5C7E8] rounded-lg text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8]"
             />
             <button
               type="button"
@@ -226,8 +226,8 @@ export function AIConciergeDrawer() {
               aria-label="Voice input"
               className={`p-2 rounded-lg border transition-colors cursor-pointer ${
                 listening
-                  ? 'bg-[#C6A25E] border-[#C6A25E] text-[#063729]'
-                  : 'border-[#D8D1C2] text-[#063729] hover:bg-[#F2EEE4]'
+                  ? 'bg-[#7138B8] border-[#7138B8] text-white'
+                  : 'border-[#D5C7E8] text-[#32105F] hover:bg-[#EEE7F8]'
               }`}
             >
               <Mic className="w-4 h-4" />
@@ -236,7 +236,7 @@ export function AIConciergeDrawer() {
               type="submit"
               disabled={loading || !input.trim()}
               aria-label="Send message"
-              className="p-2 rounded-lg bg-[#063729] text-white hover:bg-[#0B4F3B] disabled:opacity-40 cursor-pointer"
+              className="p-2 rounded-lg bg-[#32105F] text-white hover:bg-[#7138B8] transition-colors disabled:opacity-40 cursor-pointer"
             >
               <Send className="w-4 h-4" />
             </button>

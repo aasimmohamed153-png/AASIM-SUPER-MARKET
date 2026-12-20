@@ -118,18 +118,18 @@ export function OrdersPage() {
   if (!user && authReady) {
     return (
       <div className="max-w-[680px] mx-auto px-4 sm:px-6 py-20 text-center">
-        <Package className="w-10 h-10 text-[#C6A25E] mx-auto mb-4" strokeWidth={1.4} />
-        <h1 className="font-display text-2xl font-semibold text-[#063729] mb-3">
+        <Package className="w-10 h-10 text-[#7138B8] mx-auto mb-4" strokeWidth={1.4} />
+        <h1 className="font-display text-2xl font-semibold text-[#1D0B38] mb-3">
           Sign in to view your orders
         </h1>
-        <p className="text-sm text-[#4B524F] mb-6">
+        <p className="text-sm text-[#4F4560] mb-6">
           Track live delivery status and download GST invoices for your past baskets.
         </p>
         <button
           type="button"
           disabled={authBusy}
           onClick={signInWithGoogle}
-          className="px-6 py-2.5 bg-[#063729] text-white text-sm font-medium rounded-lg hover:bg-[#0B4F3B] disabled:opacity-60 cursor-pointer"
+          className="px-6 py-2.5 bg-[#32105F] text-white text-sm font-medium rounded-lg hover:bg-[#7138B8] transition-colors disabled:opacity-60 cursor-pointer"
         >
           {authBusy ? 'Opening Google...' : 'Continue with Google'}
         </button>
@@ -146,13 +146,16 @@ export function OrdersPage() {
     <div className="max-w-[1000px] mx-auto px-4 sm:px-6 py-10">
       <div className="flex items-center justify-between gap-4 mb-8">
         <div>
-          <h1 className="font-display text-3xl font-semibold text-[#063729]">Order History</h1>
-          <p className="text-sm text-[#4B524F]">Live fulfillment tracking and GST invoices.</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7138B8] mb-2">
+            Orders
+          </p>
+          <h1 className="font-display text-3xl font-semibold text-[#1D0B38]">Order History</h1>
+          <p className="text-sm text-[#4F4560]">Live fulfillment tracking and GST invoices.</p>
         </div>
         <button
           type="button"
           onClick={() => window.print()}
-          className="no-print inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium border border-[#D8D1C2] rounded-lg bg-white hover:border-[#063729] cursor-pointer"
+          className="no-print inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium border border-[#D5C7E8] text-[#32105F] rounded-lg bg-white hover:border-[#7138B8] hover:bg-[#F4EFFB] transition-colors cursor-pointer"
         >
           <Printer className="w-4 h-4" /> Print Invoices
         </button>
@@ -161,18 +164,18 @@ export function OrdersPage() {
       {loading ? (
         <div className="space-y-4">
           {[1, 2].map((i) => (
-            <div key={i} className="h-32 bg-white border border-[#E4DFD2] rounded-xl animate-pulse" />
+            <div key={i} className="h-32 bg-white border border-[#E3D9F0] rounded-2xl animate-pulse" />
           ))}
         </div>
       ) : orders.length === 0 ? (
-        <div className="bg-white border border-[#E4DFD2] rounded-xl p-12 text-center">
-          <p className="font-display text-lg font-semibold text-[#063729] mb-2">No orders yet</p>
-          <p className="text-sm text-[#4B524F] mb-6">
+        <div className="bg-white border border-[#E3D9F0] rounded-2xl p-12 text-center shadow-luxury">
+          <p className="font-display text-lg font-semibold text-[#1D0B38] mb-2">No orders yet</p>
+          <p className="text-sm text-[#4F4560] mb-6">
             Your placed orders and tracking updates will appear here.
           </p>
           <Link
             to="/shop"
-            className="inline-flex px-5 py-2.5 bg-[#063729] text-white text-sm font-medium rounded-lg"
+            className="inline-flex px-5 py-2.5 bg-[#32105F] text-white text-sm font-medium rounded-lg hover:bg-[#7138B8] transition-colors"
           >
             Start Shopping
           </Link>
@@ -185,14 +188,14 @@ export function OrdersPage() {
             const items = expandedItems[order.id];
 
             return (
-              <article key={order.id} className="bg-white border border-[#E4DFD2] rounded-xl p-6 space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#F0ECE2]">
+              <article key={order.id} className="bg-white border border-[#E3D9F0] rounded-2xl p-6 space-y-5 shadow-luxury">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#F4EFFB]">
                   <div>
-                    <p className="font-mono text-xs font-medium text-[#9E7E3E]">{order.orderNumber}</p>
-                    <p className="font-display text-base font-semibold text-[#063729]">
+                    <p className="font-mono text-xs font-medium text-[#7138B8]">{order.orderNumber}</p>
+                    <p className="font-display text-base font-semibold text-[#1D0B38]">
                       {language === 'ta' ? meta.labelTa : meta.label} · {formatINR(order.grandTotal)}
                     </p>
-                    <p className="text-xs text-[#666E6A]">
+                    <p className="text-xs text-[#6D637E]">
                       {formatDateShort(order.createdAt)} · {order.itemCount} items · {order.city} ({order.pincode}) ·{' '}
                       {order.paymentMethod.toUpperCase()} ({order.paymentStatus})
                     </p>
@@ -201,7 +204,7 @@ export function OrdersPage() {
                     <button
                       type="button"
                       onClick={() => loadOrderItems(order.id)}
-                      className="px-3 py-1.5 text-xs font-medium border border-[#D8D1C2] rounded-lg hover:border-[#063729] cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-medium border border-[#D5C7E8] text-[#32105F] rounded-lg hover:border-[#7138B8] hover:bg-[#F4EFFB] transition-colors cursor-pointer"
                     >
                       {items ? 'Items Loaded' : 'View Items'}
                     </button>
@@ -225,9 +228,9 @@ export function OrdersPage() {
                       return (
                         <div key={s} className="space-y-1.5">
                           <div
-                            className={`h-1.5 rounded-full ${active ? 'bg-[#063729]' : 'bg-[#EAE6DC]'}`}
+                            className={`h-1.5 rounded-full ${active ? 'bg-[#7138B8]' : 'bg-[#EEE7F8]'}`}
                           />
-                          <p className={`text-[11px] ${active ? 'text-[#063729] font-medium' : 'text-[#8C938F]'}`}>
+                          <p className={`text-[11px] ${active ? 'text-[#32105F] font-medium' : 'text-[#6D637E]'}`}>
                             {ORDER_STATUS_META[s].label}
                           </p>
                         </div>
@@ -237,11 +240,11 @@ export function OrdersPage() {
                 )}
 
                 {order.trackingNote && (
-                  <p className="text-xs text-[#4B524F]">Note: {order.trackingNote}</p>
+                  <p className="text-xs text-[#4F4560]">Note: {order.trackingNote}</p>
                 )}
 
                 {items && (
-                  <div className="pt-3 border-t border-[#F0ECE2] space-y-2.5 text-xs">
+                  <div className="pt-3 border-t border-[#F4EFFB] space-y-2.5 text-xs">
                     {items.map((it, idx) => {
                       const imgSrc =
                         it.imageUrl ||
@@ -250,22 +253,22 @@ export function OrdersPage() {
                       return (
                         <div key={it.id || idx} className="flex items-center justify-between gap-4">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-9 h-9 rounded-md overflow-hidden bg-[#F2EEE4] border border-[#EAE5D9] shrink-0">
+                            <div className="w-9 h-9 rounded-lg overflow-hidden bg-[#EEE7F8] border border-[#E3D9F0] shrink-0">
                               <ResilientImage src={imgSrc} alt={it.name} />
                             </div>
-                            <span className="text-[#353C39] truncate">
+                            <span className="text-[#4F4560] truncate">
                               {it.quantity} × {it.name} {it.variant ? `(${it.variant})` : ''}
                             </span>
                           </div>
-                          <span className="tabular-nums font-medium shrink-0">
+                          <span className="tabular-nums font-medium text-[#1D0B38] shrink-0">
                             {formatINR(it.lineTotal)}
                           </span>
                         </div>
                       );
                     })}
-                    <div className="pt-2 border-t border-[#F0ECE2] flex justify-between text-[#4B524F]">
+                    <div className="pt-2 border-t border-[#F4EFFB] flex justify-between text-[#4F4560]">
                       <span>GST {formatINR(order.gstTotal)} · Delivery {order.deliveryFee === 0 ? 'Free' : formatINR(order.deliveryFee)}</span>
-                      <span className="font-semibold text-[#063729] tabular-nums">
+                      <span className="font-semibold text-[#32105F] tabular-nums">
                         Total {formatINR(order.grandTotal)}
                       </span>
                     </div>

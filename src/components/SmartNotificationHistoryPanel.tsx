@@ -57,12 +57,12 @@ function maskEmailForDisplay(raw: string): string {
 
 function statusClass(status: SmartEmailStatus): string {
   if (status === 'sent' || status === 'simulated_sent') {
-    return 'text-[#063729] font-semibold';
+    return 'text-[#32105F] font-semibold';
   }
   if (status === 'failed') {
     return 'text-[#B91C1C] font-semibold';
   }
-  return 'text-[#666E6A]';
+  return 'text-[#6D637E]';
 }
 
 function formatStatusLabel(status: string): string {
@@ -484,19 +484,19 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
   return (
     <div className="space-y-6">
       {/* Status Summary */}
-      <div className="bg-white border border-[#E4DFD2] rounded-xl p-6 space-y-5">
+      <div className="bg-white border border-[#E3D9F0] rounded-2xl p-6 space-y-5 shadow-luxury">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#063729] text-[#C6A25E] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#32105F] text-[#D8C3F5] flex items-center justify-center shrink-0">
               <BellRing className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-display text-lg font-semibold text-[#063729]">
+              <h2 className="font-display text-lg font-semibold text-[#1D0B38]">
                 Customer Order Email Notifications
               </h2>
-              <p className="text-xs text-[#666E6A]">
+              <p className="text-xs text-[#6D637E]">
                 {notificationsEnabled
-                  ? 'Branded emerald & gold HTML emails via Resend for Order Confirmation, Packed, Out for Delivery, and Delivered.'
+                  ? 'Branded HTML emails via Resend for Order Confirmation, Packed, Out for Delivery, and Delivered.'
                   : 'Automatic customer email notifications and Resend delivery are currently disabled. Order placement and status updates continue normally.'}
               </p>
             </div>
@@ -504,8 +504,8 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
           <span
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap ${
               notificationsEnabled
-                ? 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]'
-                : 'bg-[#F3F4F6] text-[#4B5563] border-[#D1D5DB]'
+                ? 'bg-[#EEE7F8] text-[#32105F] border-[#D5C7E8]'
+                : 'bg-[#F8F6FC] text-[#4F4560] border-[#D5C7E8]'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -518,40 +518,40 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-          <div className="bg-[#FAF8F3] border border-[#EAE5D9] rounded-lg p-4">
-            <p className="text-xs text-[#666E6A] mb-1">Email Delivery (Resend)</p>
-            <p className={`font-semibold ${notificationsEnabled ? 'text-[#063729]' : 'text-[#4B5563]'}`}>
+          <div className="bg-[#F8F6FC] border border-[#E3D9F0] rounded-xl p-4">
+            <p className="text-xs text-[#6D637E] mb-1">Email Delivery (Resend)</p>
+            <p className={`font-semibold ${notificationsEnabled ? 'text-[#32105F]' : 'text-[#4F4560]'}`}>
               {!notificationsEnabled
                 ? 'Disabled'
                 : statusInfo?.resendConfigured
                 ? 'Resend API Key Set'
                 : 'Not Configured (Simulated)'}
             </p>
-            <p className="text-[11px] text-[#666E6A] mt-0.5">
+            <p className="text-[11px] text-[#6D637E] mt-0.5">
               {!notificationsEnabled
                 ? 'No Resend delivery attempts are made'
                 : 'Zero live emails sent while Test Mode is ON'}
             </p>
           </div>
-          <div className="bg-[#FAF8F3] border border-[#EAE5D9] rounded-lg p-4">
-            <p className="text-xs text-[#666E6A] mb-1">Admin Alert Email</p>
-            <p className="font-semibold text-[#063729] break-all text-xs sm:text-sm">
+          <div className="bg-[#F8F6FC] border border-[#E3D9F0] rounded-xl p-4">
+            <p className="text-xs text-[#6D637E] mb-1">Admin Alert Email</p>
+            <p className="font-semibold text-[#1D0B38] break-all text-xs sm:text-sm">
               {statusInfo?.adminEmailHint || 'Not configured'}
             </p>
-            <p className="text-[11px] text-[#666E6A] mt-0.5">
+            <p className="text-[11px] text-[#6D637E] mt-0.5">
               {!notificationsEnabled
                 ? 'No automatic alerts sent'
                 : 'Server-side env only · idempotent dispatch'}
             </p>
           </div>
-          <div className="bg-[#FAF8F3] border border-[#EAE5D9] rounded-lg p-4">
-            <p className="text-xs text-[#666E6A] mb-1">Sender Domain</p>
+          <div className="bg-[#F8F6FC] border border-[#E3D9F0] rounded-xl p-4">
+            <p className="text-xs text-[#6D637E] mb-1">Sender Domain</p>
             <p
               className={`font-semibold ${
                 !notificationsEnabled
-                  ? 'text-[#4B5563]'
+                  ? 'text-[#4F4560]'
                   : statusInfo?.senderDomainVerified
-                  ? 'text-[#063729]'
+                  ? 'text-[#32105F]'
                   : statusInfo?.isSandboxFrom
                   ? 'text-[#B91C1C]'
                   : 'text-[#92400E]'
@@ -567,7 +567,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                 ? 'Not Verified'
                 : 'Not Configured'}
             </p>
-            <p className="text-[11px] text-[#666E6A] mt-0.5 truncate">
+            <p className="text-[11px] text-[#6D637E] mt-0.5 truncate">
               {!notificationsEnabled
                 ? 'No custom domain needed while disabled'
                 : statusInfo?.fromSender || statusInfo?.senderDomain || 'Set verified RESEND_FROM_EMAIL'}
@@ -587,8 +587,8 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
         )}
 
         {!notificationsEnabled ? (
-          <div className="bg-[#FAF8F3] border border-[#E4DFD2] rounded-lg p-4 text-xs text-[#4B524F] leading-relaxed">
-            <p className="font-semibold text-[#063729] mb-1">
+          <div className="bg-[#EEE7F8]/60 border border-[#E3D9F0] rounded-xl p-4 text-xs text-[#4F4560] leading-relaxed">
+            <p className="font-semibold text-[#1D0B38] mb-1">
               Email notifications are safely turned off
             </p>
             <p>
@@ -597,13 +597,13 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
           </div>
         ) : (
           /* Interactive Test Mode Email Simulator */
-          <div className="bg-[#FAF8F3] border border-[#E4DFD2] rounded-lg p-4 space-y-3">
+          <div className="bg-[#F8F6FC] border border-[#E3D9F0] rounded-xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold text-[#063729]">
+              <p className="text-xs font-semibold text-[#1D0B38]">
                 Test Mode Email Simulator (Safe Preview · No Live Email Sent)
               </p>
               {activeSimOrder && (
-                <span className="text-[11px] font-mono text-[#666E6A]">
+                <span className="text-[11px] font-mono text-[#6D637E]">
                   Active test order: {activeSimOrder.orderNumber}
                 </span>
               )}
@@ -613,7 +613,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                 type="button"
                 disabled={simBusy}
                 onClick={() => runSimulation('new_order')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#063729] text-white rounded-lg hover:bg-[#0B4F3B] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium bg-[#32105F] text-white rounded-lg hover:bg-[#7138B8] disabled:opacity-50 cursor-pointer"
               >
                 {simBusy ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -626,7 +626,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                 type="button"
                 disabled={simBusy}
                 onClick={() => runSimulation('packed')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#063729] text-[#063729] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#32105F] text-[#32105F] bg-white rounded-lg hover:bg-[#EEE7F8] disabled:opacity-50 cursor-pointer"
               >
                 <PackageCheck className="w-3.5 h-3.5" />
                 2. Simulate Packed Email
@@ -635,7 +635,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                 type="button"
                 disabled={simBusy}
                 onClick={() => runSimulation('out_for_delivery')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#063729] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D5C7E8] text-[#32105F] bg-white rounded-lg hover:bg-[#EEE7F8] disabled:opacity-50 cursor-pointer"
               >
                 <Truck className="w-3.5 h-3.5" />
                 3. Simulate Out for Delivery Email
@@ -644,7 +644,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                 type="button"
                 disabled={simBusy}
                 onClick={() => runSimulation('delivered')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#065F46] bg-white rounded-lg hover:bg-[#ECFDF5] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D5C7E8] text-[#32105F] bg-white rounded-lg hover:bg-[#EEE7F8] disabled:opacity-50 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 4. Simulate Delivered Email
@@ -653,7 +653,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                 type="button"
                 disabled={simBusy}
                 onClick={() => runSimulation('duplicate_email')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D8D1C2] text-[#4B524F] bg-white rounded-lg hover:bg-[#F2EEE4] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border border-[#D5C7E8] text-[#4F4560] bg-white rounded-lg hover:bg-[#EEE7F8] disabled:opacity-50 cursor-pointer"
               >
                 <AlertCircle className="w-3.5 h-3.5" />
                 5. Test Duplicate Email Guard
@@ -663,7 +663,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               <p
                 className={`text-xs px-3.5 py-2.5 rounded-lg border ${
                   simMessage.ok
-                    ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                    ? 'bg-[#EEE7F8] border-[#D5C7E8] text-[#32105F]'
                     : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
                 }`}
               >
@@ -675,13 +675,13 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
       </div>
 
       {/* Notification History Table (Email-only columns) */}
-      <div className="bg-white border border-[#E4DFD2] rounded-xl overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#E4DFD2]">
+      <div className="bg-white border border-[#E3D9F0] rounded-2xl overflow-hidden shadow-luxury">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#E3D9F0]">
           <div>
-            <h3 className="font-display text-base font-semibold text-[#063729]">
+            <h3 className="font-display text-base font-semibold text-[#1D0B38]">
               Notification History
             </h3>
-            <p className="text-xs text-[#666E6A]">
+            <p className="text-xs text-[#6D637E]">
               Order ID, customer email, delivery statuses, notification type, date/time, and errors
             </p>
           </div>
@@ -690,7 +690,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               type="button"
               disabled={simBusy}
               onClick={handleClearSimulated}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[#D8D1C2] text-[#666E6A] rounded-lg hover:border-[#B91C1C] hover:text-[#B91C1C] disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[#D5C7E8] text-[#6D637E] rounded-lg hover:border-[#B91C1C] hover:text-[#B91C1C] disabled:opacity-50 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Clear Test Records
@@ -699,7 +699,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
               type="button"
               disabled={loading}
               onClick={loadData}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[#D8D1C2] rounded-lg hover:border-[#063729] disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-[#D5C7E8] text-[#32105F] rounded-lg hover:border-[#7138B8] hover:bg-[#F4EFFB] disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               Refresh
@@ -709,7 +709,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
 
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-[#F2EEE4] text-xs text-[#4B524F] uppercase">
+            <thead className="bg-[#EEE7F8] text-xs text-[#32105F] uppercase">
               <tr>
                 <th className="px-4 py-3">Order ID</th>
                 <th className="px-4 py-3">Customer Email</th>
@@ -720,10 +720,10 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                 <th className="px-4 py-3">Error Details</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F0ECE2]">
+            <tbody className="divide-y divide-[#F4EFFB]">
               {logs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-[#666E6A] text-xs">
+                  <td colSpan={7} className="px-4 py-8 text-center text-[#6D637E] text-xs">
                     {notificationsEnabled
                       ? 'No customer email notifications logged yet. Run a Test Mode simulation above or place an order.'
                       : 'No notification history records found. Email notifications are currently disabled.'}
@@ -731,8 +731,8 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                 </tr>
               ) : (
                 logs.map((entry) => (
-                  <tr key={entry.id} className="hover:bg-[#FAF8F3]">
-                    <td className="px-4 py-3 font-mono text-xs text-[#063729] whitespace-nowrap">
+                  <tr key={entry.id} className="hover:bg-[#F8F6FC]">
+                    <td className="px-4 py-3 font-mono text-xs text-[#32105F] whitespace-nowrap">
                       {entry.orderNumber}
                       {!entry.notificationConsent && (
                         <span className="block text-[10px] font-sans text-[#92400E]">
@@ -740,7 +740,7 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-xs text-[#353C39] whitespace-nowrap">
+                    <td className="px-4 py-3 text-xs text-[#4F4560] whitespace-nowrap">
                       {maskEmailForDisplay(entry.maskedCustomerEmail || entry.customerEmail)}
                     </td>
                     <td
@@ -753,10 +753,10 @@ export function SmartNotificationHistoryPanel({ user, showToast }: Props) {
                     >
                       {formatStatusLabel(entry.customerEmailStatus)}
                     </td>
-                    <td className="px-4 py-3 text-xs text-[#063729] whitespace-nowrap">
+                    <td className="px-4 py-3 text-xs text-[#1D0B38] whitespace-nowrap">
                       {formatNotificationTypeLabel(entry.notificationType)}
                     </td>
-                    <td className="px-4 py-3 text-xs text-[#666E6A] whitespace-nowrap">
+                    <td className="px-4 py-3 text-xs text-[#6D637E] whitespace-nowrap">
                       {entry.updatedAt
                         ? `${formatDateShort(entry.updatedAt)} · ${entry.updatedAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
                         : '—'}

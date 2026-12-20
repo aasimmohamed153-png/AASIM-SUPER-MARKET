@@ -87,9 +87,9 @@ export default function VirtualStorePage() {
 
   return (
     <ErrorBoundary>
-      <div className="fixed inset-0 z-40 bg-[#041F17] flex flex-col overflow-hidden">
+      <div className="fixed inset-0 z-40 bg-[#1D0B38] flex flex-col overflow-hidden">
         {/* Minimal Top Header Bar (solid/rgba surface, zero backdrop-blur over WebGL) */}
-        <header className="h-14 shrink-0 bg-[#063729] border-b border-[#C6A25E]/30 px-3 sm:px-5 flex items-center justify-between gap-2 text-[#FAF8F3] z-30">
+        <header className="h-14 shrink-0 bg-[#1D0B38] border-b border-[#7138B8]/40 px-3 sm:px-5 flex items-center justify-between gap-2 text-white z-30">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -105,7 +105,7 @@ export default function VirtualStorePage() {
               <p className="font-display text-xs sm:text-sm font-semibold truncate leading-tight">
                 AASIM SUPER MARKET
               </p>
-              <p className="text-[10px] text-[#C6A25E] truncate leading-tight">
+              <p className="text-[10px] text-[#D8C3F5] truncate leading-tight">
                 {mode === 'video'
                   ? language === 'ta'
                     ? 'உண்மையான கடை காணொளி'
@@ -118,12 +118,12 @@ export default function VirtualStorePage() {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <div className="flex bg-[#04241B] border border-white/15 rounded-lg p-0.5 text-[11px] font-medium">
+            <div className="flex bg-[#32105F] border border-white/15 rounded-lg p-0.5 text-[11px] font-medium">
               <button
                 type="button"
                 onClick={() => setMode('3d')}
                 className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
-                  mode === '3d' ? 'bg-[#C6A25E] text-[#063729]' : 'text-[#D6D2C6] hover:text-white'
+                  mode === '3d' ? 'bg-white text-[#32105F]' : 'text-[#EDE5FA] hover:text-white'
                 }`}
               >
                 3D
@@ -132,7 +132,7 @@ export default function VirtualStorePage() {
                 type="button"
                 onClick={() => setMode('video')}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
-                  mode === 'video' ? 'bg-[#C6A25E] text-[#063729]' : 'text-[#D6D2C6] hover:text-white'
+                  mode === 'video' ? 'bg-white text-[#32105F]' : 'text-[#EDE5FA] hover:text-white'
                 }`}
               >
                 <Play className="w-3 h-3" />
@@ -141,7 +141,7 @@ export default function VirtualStorePage() {
             </div>
             <Link
               to="/shop"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C6A25E] text-[#063729] text-xs font-semibold hover:bg-[#D4B373] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-[#32105F] text-xs font-semibold hover:bg-[#EEE7F8] whitespace-nowrap"
             >
               <ShoppingBag className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{language === 'ta' ? 'வாங்க' : 'Shop Now'}</span>
@@ -171,7 +171,7 @@ export default function VirtualStorePage() {
               />
 
               {/* Subtle helper badge for touch/drag */}
-              <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-[#063729]/88 border border-[#C6A25E]/40 text-[11px] text-[#FAF8F3] whitespace-nowrap">
+              <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-[#1D0B38]/90 border border-[#D8C3F5]/40 text-[11px] text-white whitespace-nowrap">
                 {phase === 'exterior'
                   ? language === 'ta'
                     ? 'பார்க்க இழுக்கவும் · உள்ளே செல்ல பொத்தானை அழுத்தவும்'
@@ -191,17 +191,17 @@ export default function VirtualStorePage() {
                   <button
                     type="button"
                     onClick={handleEnterStore}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-[#063729] text-[#FAF8F3] border-2 border-[#C6A25E] text-sm font-semibold tracking-wide shadow-2xl hover:bg-[#0B4F3B] transition-colors cursor-pointer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-[#32105F] text-white border-2 border-[#D8C3F5] text-sm font-semibold tracking-wide shadow-2xl hover:bg-[#7138B8] transition-colors cursor-pointer"
                   >
-                    <DoorOpen className="w-4 h-4 text-[#C6A25E]" />
+                    <DoorOpen className="w-4 h-4 text-[#D8C3F5]" />
                     <span>{language === 'ta' ? 'கடைக்குள் செல்லவும்' : 'ENTER STORE'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setMode('video')}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-[#FAF8F3] text-[#063729] border border-[#D8D1C2] text-sm font-semibold shadow-xl hover:bg-white transition-colors cursor-pointer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white text-[#32105F] border border-[#D5C7E8] text-sm font-semibold shadow-xl hover:bg-[#EEE7F8] transition-colors cursor-pointer"
                   >
-                    <Play className="w-4 h-4 text-[#063729]" />
+                    <Play className="w-4 h-4 text-[#7138B8]" />
                     <span>{language === 'ta' ? 'உண்மையான வீடியோ' : 'Real Video Tour'}</span>
                   </button>
                 </div>
@@ -209,13 +209,13 @@ export default function VirtualStorePage() {
 
               {/* Selected Category Preview Card (wired directly to existing catalog!) */}
               {phase === 'interior' && selectedCategory && (
-                <div className="absolute top-12 right-3 sm:right-5 z-20 w-[calc(100vw-24px)] max-w-[290px] bg-[#FAF8F3] text-[#161918] border border-[#C6A25E] rounded-xl p-4 shadow-2xl">
+                <div className="absolute top-12 right-3 sm:right-5 z-20 w-[calc(100vw-24px)] max-w-[290px] bg-white text-[#1B1426] border border-[#7138B8] rounded-2xl p-4 shadow-2xl">
                   <div className="flex items-start justify-between gap-2 mb-1.5">
                     <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#9E7E3E]">
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-[#7138B8]">
                         {language === 'ta' ? 'பிரிவு' : 'Department'}
                       </p>
-                      <h3 className="font-display text-base font-semibold text-[#063729] leading-tight">
+                      <h3 className="font-display text-base font-semibold text-[#1D0B38] leading-tight">
                         {language === 'ta' ? selectedCategory.nameTa : selectedCategory.name}
                       </h3>
                     </div>
@@ -223,24 +223,24 @@ export default function VirtualStorePage() {
                       type="button"
                       onClick={() => setSelectedCategoryId(null)}
                       aria-label="Close category card"
-                      className="p-1 text-[#666E6A] hover:text-[#063729] cursor-pointer"
+                      className="p-1 text-[#6D637E] hover:text-[#32105F] cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
-                  <p className="text-xs text-[#4B524F] leading-relaxed mb-3">
+                  <p className="text-xs text-[#4F4560] leading-relaxed mb-3">
                     {language === 'ta' ? selectedCategory.descriptionTa : selectedCategory.description}
                   </p>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[#666E6A] tabular-nums">
+                    <span className="text-[11px] text-[#6D637E] tabular-nums">
                       {selectedProductCount}{' '}
                       {language === 'ta' ? 'பொருட்கள்' : 'items available'}
                     </span>
                     <Link
                       to={`/shop?cat=${encodeURIComponent(selectedCategory.id)}`}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#063729] text-white text-xs font-medium hover:bg-[#0B4F3B]"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#32105F] text-white text-xs font-medium hover:bg-[#7138B8]"
                     >
-                      <ShoppingBag className="w-3.5 h-3.5 text-[#C6A25E]" />
+                      <ShoppingBag className="w-3.5 h-3.5 text-[#D8C3F5]" />
                       {language === 'ta' ? 'இப்போது வாங்க' : 'Shop Category'}
                     </Link>
                   </div>
@@ -253,23 +253,23 @@ export default function VirtualStorePage() {
                   <button
                     type="button"
                     onClick={() => setControlsCollapsed((v) => !v)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-t-lg bg-[#063729] border border-b-0 border-[#C6A25E]/40 text-[11px] font-medium text-[#FAF8F3] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-t-lg bg-[#1D0B38] border border-b-0 border-[#7138B8]/50 text-[11px] font-medium text-white cursor-pointer"
                   >
                     {controlsCollapsed ? (
                       <>
-                        <ChevronUp className="w-3.5 h-3.5 text-[#C6A25E]" />
+                        <ChevronUp className="w-3.5 h-3.5 text-[#D8C3F5]" />
                         <span>{language === 'ta' ? 'வழிசெலுத்தல் காட்டு' : 'Show Controls'}</span>
                       </>
                     ) : (
                       <>
-                        <ChevronDown className="w-3.5 h-3.5 text-[#C6A25E]" />
+                        <ChevronDown className="w-3.5 h-3.5 text-[#D8C3F5]" />
                         <span>{language === 'ta' ? 'மறை' : 'Hide Controls'}</span>
                       </>
                     )}
                   </button>
 
                   {!controlsCollapsed && (
-                    <div className="w-full bg-[#063729]/95 border border-[#C6A25E]/40 rounded-xl p-2.5 shadow-2xl space-y-2">
+                    <div className="w-full bg-[#1D0B38]/95 border border-[#7138B8]/50 rounded-xl p-2.5 shadow-2xl space-y-2">
                       {/* Horizontal scrollable aisle buttons for mobile Android friendliness */}
                       <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                         {STORE_STOPS.map((stop) => {
@@ -281,8 +281,8 @@ export default function VirtualStorePage() {
                               onClick={() => handleNavigateStop(stop.id, stop.categoryId)}
                               className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                                 isActive
-                                  ? 'bg-[#C6A25E] text-[#063729]'
-                                  : 'bg-white/10 text-[#FAF8F3] hover:bg-white/20'
+                                  ? 'bg-white text-[#32105F]'
+                                  : 'bg-white/10 text-white hover:bg-white/20'
                               }`}
                             >
                               {language === 'ta' ? stop.labelTa : stop.label}
@@ -297,7 +297,7 @@ export default function VirtualStorePage() {
                           <button
                             type="button"
                             onClick={handleResetView}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-[#FAF8F3] cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-white cursor-pointer"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                             <span>{language === 'ta' ? 'மீட்டமை' : 'Reset View'}</span>
@@ -305,9 +305,9 @@ export default function VirtualStorePage() {
                           <button
                             type="button"
                             onClick={() => setMode('video')}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-[#FAF8F3] cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-white cursor-pointer"
                           >
-                            <Play className="w-3.5 h-3.5 text-[#C6A25E]" />
+                            <Play className="w-3.5 h-3.5 text-[#D8C3F5]" />
                             <span>{language === 'ta' ? 'உண்மையான வீடியோ' : 'Walkthrough Video'}</span>
                           </button>
                         </div>
@@ -315,7 +315,7 @@ export default function VirtualStorePage() {
                         <div className="flex items-center gap-1.5">
                           <Link
                             to="/shop"
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#C6A25E] text-[#063729] text-xs font-semibold hover:bg-[#D4B373]"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white text-[#32105F] text-xs font-semibold hover:bg-[#EEE7F8]"
                           >
                             <ShoppingBag className="w-3.5 h-3.5" />
                             <span>{language === 'ta' ? 'வாங்க' : 'Shop Now'}</span>
@@ -323,7 +323,7 @@ export default function VirtualStorePage() {
                           <button
                             type="button"
                             onClick={handleExitToExterior}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/25 hover:bg-white/10 text-xs text-[#FAF8F3] cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/25 hover:bg-white/10 text-xs text-white cursor-pointer"
                           >
                             <LogOut className="w-3.5 h-3.5" />
                             <span>{language === 'ta' ? 'வெளியேறு' : 'Exit Store'}</span>

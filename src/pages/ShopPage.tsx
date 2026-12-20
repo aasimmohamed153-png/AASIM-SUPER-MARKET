@@ -25,6 +25,7 @@ export function ShopPage() {
   const [listening, setListening] = useState(false);
 
   useEffect(() => {
+    setQuery(params.get('q') || '');
     setSelectedCat(params.get('cat') || 'all');
     setSelectedBrand(params.get('brand') || 'all');
     setOnlyOffers(params.get('offer') === '1');
@@ -141,19 +142,22 @@ export function ShopPage() {
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
       <div className="mb-8">
-        <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#063729] mb-2">
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7138B8] mb-2">
+          {language === 'ta' ? 'மளிகை பட்டியல்' : 'Storefront'}
+        </p>
+        <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#1D0B38] mb-2">
           {language === 'ta' ? 'அனைத்து மளிகை பொருட்கள்' : 'The Provisions Catalog'}
         </h1>
-        <p className="text-sm text-[#4B524F]">
+        <p className="text-sm text-[#4F4560]">
           {filtered.length} items · Free delivery above ₹499
         </p>
       </div>
 
       {/* Search & AI Bar */}
-      <div className="bg-white border border-[#E4DFD2] rounded-xl p-4 mb-6 space-y-3">
+      <div className="bg-white border border-[#E3D9F0] rounded-2xl p-4 mb-6 space-y-3 shadow-luxury">
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#7E8581] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#7138B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={query}
@@ -170,7 +174,7 @@ export function ShopPage() {
                 }
               }}
               placeholder={t.searchPlaceholder}
-              className="w-full pl-10 pr-10 py-2.5 text-sm bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg focus:outline-none focus:border-[#063729]"
+              className="w-full pl-10 pr-10 py-2.5 text-sm bg-[#F8F6FC] border border-[#D5C7E8] rounded-lg text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8]"
             />
             {query && (
               <button
@@ -181,7 +185,7 @@ export function ShopPage() {
                   setAiNote('');
                 }}
                 aria-label="Clear search"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7E8581] hover:text-[#161918] cursor-pointer"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6D637E] hover:text-[#1B1426] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -194,8 +198,8 @@ export function ShopPage() {
               aria-label={t.voiceSearch}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
                 listening
-                  ? 'bg-[#C6A25E] border-[#C6A25E] text-[#06241B]'
-                  : 'border-[#D8D1C2] text-[#063729] hover:bg-[#F2EEE4]'
+                  ? 'bg-[#7138B8] border-[#7138B8] text-white'
+                  : 'border-[#D5C7E8] text-[#32105F] hover:bg-[#EEE7F8]'
               }`}
             >
               <Mic className="w-4 h-4" />
@@ -205,7 +209,7 @@ export function ShopPage() {
               type="button"
               onClick={handleAiSearch}
               disabled={aiLoading || !query.trim()}
-              className="px-4 py-2.5 text-xs font-medium bg-[#063729] text-[#FAF8F3] rounded-lg hover:bg-[#0B4F3B] transition-colors disabled:opacity-40 whitespace-nowrap cursor-pointer"
+              className="px-4 py-2.5 text-xs font-medium bg-[#32105F] text-white rounded-lg hover:bg-[#7138B8] transition-colors disabled:opacity-40 whitespace-nowrap cursor-pointer"
             >
               {aiLoading ? 'Searching...' : t.aiSearchBtn}
             </button>
@@ -213,7 +217,7 @@ export function ShopPage() {
         </div>
 
         {aiNote && (
-          <div className="flex items-center justify-between gap-2 text-xs text-[#063729] bg-[#F2EEE4] px-3.5 py-2 rounded-lg">
+          <div className="flex items-center justify-between gap-2 text-xs text-[#32105F] bg-[#EEE7F8] px-3.5 py-2 rounded-lg">
             <span>{aiNote}</span>
             <button
               type="button"
@@ -221,7 +225,7 @@ export function ShopPage() {
                 setAiMatchedIds(null);
                 setAiNote('');
               }}
-              className="underline shrink-0 cursor-pointer"
+              className="underline font-medium shrink-0 cursor-pointer"
             >
               Reset AI
             </button>
@@ -235,10 +239,10 @@ export function ShopPage() {
         <button
           type="button"
           onClick={() => handleCategoryChange('all')}
-          className={`px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+          className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             selectedCat === 'all'
-              ? 'bg-[#063729] text-[#FAF8F3]'
-              : 'bg-white border border-[#E4DFD2] text-[#4B524F] hover:text-[#063729]'
+              ? 'bg-[#32105F] text-white shadow-sm'
+              : 'bg-white border border-[#E3D9F0] text-[#4F4560] hover:border-[#D5C7E8] hover:text-[#32105F]'
           }`}
         >
           {t.allCategories}
@@ -248,10 +252,10 @@ export function ShopPage() {
             key={cat.id}
             type="button"
             onClick={() => handleCategoryChange(cat.id)}
-            className={`px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               selectedCat === cat.id
-                ? 'bg-[#063729] text-[#FAF8F3]'
-                : 'bg-white border border-[#E4DFD2] text-[#4B524F] hover:text-[#063729]'
+                ? 'bg-[#32105F] text-white shadow-sm'
+                : 'bg-white border border-[#E3D9F0] text-[#4F4560] hover:border-[#D5C7E8] hover:text-[#32105F]'
             }`}
           >
             {language === 'ta' ? cat.nameTa : cat.name}
@@ -260,16 +264,16 @@ export function ShopPage() {
       </div>
 
       {/* Secondary Filters Row */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-6 mb-8 border-b border-[#E4DFD2]">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-6 mb-8 border-b border-[#E3D9F0]">
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <span className="inline-flex items-center gap-1.5 text-[#4B524F] font-medium">
-            <SlidersHorizontal className="w-3.5 h-3.5" /> Filters:
+          <span className="inline-flex items-center gap-1.5 text-[#4F4560] font-medium">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#7138B8]" /> Filters:
           </span>
           <select
             value={selectedBrand}
             onChange={(e) => setSelectedBrand(e.target.value)}
             aria-label="Filter by brand"
-            className="px-3 py-1.5 bg-white border border-[#D8D1C2] rounded-lg text-xs focus:outline-none focus:border-[#063729]"
+            className="px-3 py-1.5 bg-white border border-[#D5C7E8] rounded-lg text-xs text-[#1B1426] focus:outline-none focus:border-[#7138B8]"
           >
             <option value="all">{t.allBrands}</option>
             {brands.map((b) => (
@@ -279,8 +283,8 @@ export function ShopPage() {
             ))}
           </select>
 
-          <label className="inline-flex items-center gap-2 bg-white border border-[#D8D1C2] rounded-lg px-3 py-1.5">
-            <span className="text-[#4B524F]">Max ₹{maxPrice}</span>
+          <label className="inline-flex items-center gap-2 bg-white border border-[#D5C7E8] rounded-lg px-3 py-1.5">
+            <span className="text-[#4F4560] tabular-nums">Max ₹{maxPrice}</span>
             <input
               type="range"
               min={100}
@@ -288,26 +292,26 @@ export function ShopPage() {
               step={50}
               value={maxPrice}
               onChange={(e) => setMaxPrice(Number(e.target.value))}
-              className="w-24 accent-[#063729]"
+              className="w-24 accent-[#7138B8]"
             />
           </label>
 
-          <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#161918]">
+          <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1B1426]">
             <input
               type="checkbox"
               checked={onlyOffers}
               onChange={(e) => setOnlyOffers(e.target.checked)}
-              className="accent-[#063729]"
+              className="accent-[#32105F]"
             />
             Special Offers
           </label>
 
-          <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#161918]">
+          <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#1B1426]">
             <input
               type="checkbox"
               checked={onlyInStock}
               onChange={(e) => setOnlyInStock(e.target.checked)}
-              className="accent-[#063729]"
+              className="accent-[#32105F]"
             />
             In Stock Only
           </label>
@@ -318,7 +322,7 @@ export function ShopPage() {
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
             aria-label="Sort products"
-            className="px-3 py-1.5 bg-white border border-[#D8D1C2] rounded-lg text-xs focus:outline-none focus:border-[#063729]"
+            className="px-3 py-1.5 bg-white border border-[#D5C7E8] rounded-lg text-xs text-[#1B1426] focus:outline-none focus:border-[#7138B8]"
           >
             <option value="featured">{t.sortFeatured}</option>
             <option value="price_asc">{t.sortPriceLow}</option>
@@ -328,7 +332,7 @@ export function ShopPage() {
           <button
             type="button"
             onClick={clearAll}
-            className="text-xs text-[#666E6A] hover:text-[#063729] underline cursor-pointer"
+            className="text-xs text-[#6D637E] hover:text-[#32105F] underline cursor-pointer"
           >
             Reset
           </button>
@@ -337,23 +341,23 @@ export function ShopPage() {
 
       {/* Product Grid */}
       {filtered.length === 0 ? (
-        <div className="bg-white border border-[#E4DFD2] rounded-xl p-12 text-center">
-          <p className="font-display text-lg font-semibold text-[#063729] mb-2">
+        <div className="bg-white border border-[#E3D9F0] rounded-2xl p-12 text-center shadow-luxury">
+          <p className="font-display text-lg font-semibold text-[#1D0B38] mb-2">
             No matching provisions found
           </p>
-          <p className="text-sm text-[#4B524F] mb-5">
+          <p className="text-sm text-[#4F4560] mb-5">
             Try widening your price range, switching categories, or using AI Search for dish ideas.
           </p>
           <button
             type="button"
             onClick={clearAll}
-            className="px-5 py-2.5 bg-[#063729] text-white text-sm font-medium rounded-lg hover:bg-[#0B4F3B] cursor-pointer"
+            className="px-5 py-2.5 bg-[#32105F] text-white text-sm font-medium rounded-lg hover:bg-[#7138B8] transition-colors cursor-pointer"
           >
             Show All Products
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
           {filtered.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}

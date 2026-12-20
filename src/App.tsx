@@ -37,7 +37,7 @@ export default function App() {
                 element={
                   <Suspense
                     fallback={
-                      <div className="fixed inset-0 z-40 bg-[#063729] text-[#FAF8F3] flex items-center justify-center text-sm">
+                      <div className="fixed inset-0 z-40 bg-[#1D0B38] text-white flex items-center justify-center text-sm">
                         Loading Virtual Store...
                       </div>
                     }

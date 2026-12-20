@@ -23,19 +23,19 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#FAF8F3] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-[#E4DFD2] rounded-xl p-8 text-center">
-            <p className="text-xs font-medium tracking-wide text-[#9E7E3E] mb-2">AASIM SUPER MARKET</p>
-            <h1 className="font-display text-2xl font-semibold text-[#063729] mb-3">
+        <div className="min-h-screen bg-[#F8F6FC] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white border border-[#E3D9F0] rounded-2xl p-8 text-center shadow-luxury">
+            <p className="text-xs font-medium tracking-wide text-[#7138B8] mb-2">AASIM SUPER MARKET</p>
+            <h1 className="font-display text-2xl font-semibold text-[#1D0B38] mb-3">
               Something interrupted this view
             </h1>
-            <p className="text-sm text-[#4B524F] mb-6 leading-relaxed break-words">
+            <p className="text-sm text-[#4F4560] mb-6 leading-relaxed break-words">
               {this.state.message.slice(0, 180)}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="px-5 py-2.5 bg-[#063729] text-white text-sm font-medium rounded-lg hover:bg-[#0B4F3B] transition-colors cursor-pointer"
+              className="px-5 py-2.5 bg-[#32105F] text-white text-sm font-medium rounded-xl hover:bg-[#7138B8] transition-colors cursor-pointer"
             >
               Reload Storefront
             </button>

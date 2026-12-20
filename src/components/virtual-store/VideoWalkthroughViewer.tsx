@@ -94,11 +94,11 @@ export function VideoWalkthroughViewer({ onSwitchTo3D, onExit }: VideoWalkthroug
   return (
     <div
       ref={containerRef}
-      className="w-full h-full bg-[#041F17] text-[#FAF8F3] flex flex-col lg:flex-row items-center justify-center overflow-hidden"
+      className="w-full h-full bg-[#1D0B38] text-white flex flex-col lg:flex-row items-center justify-center overflow-hidden"
     >
       {/* Portrait Video Stage (optimized for 576x1280 mobile walkthrough video) */}
       <div className="relative flex-1 w-full h-full flex items-center justify-center p-3 sm:p-5 overflow-hidden">
-        <div className="relative h-full max-h-[76vh] lg:max-h-[82vh] aspect-[9/16] max-w-full rounded-2xl overflow-hidden bg-black border border-[#C6A25E]/35 shadow-2xl">
+        <div className="relative h-full max-h-[76vh] lg:max-h-[82vh] aspect-[9/16] max-w-full rounded-2xl overflow-hidden bg-black border border-[#D8C3F5]/35 shadow-2xl">
           <video
             ref={videoRef}
             poster={REAL_STORE_VIDEO_POSTER}
@@ -130,10 +130,10 @@ export function VideoWalkthroughViewer({ onSwitchTo3D, onExit }: VideoWalkthroug
               aria-label={language === 'ta' ? 'வீடியோவை இயக்கு' : 'Play walkthrough video'}
               className="absolute inset-0 flex flex-col items-center justify-center bg-black/30 hover:bg-black/20 transition-colors cursor-pointer"
             >
-              <span className="w-16 h-16 rounded-full bg-[#063729]/95 border-2 border-[#C6A25E] flex items-center justify-center shadow-xl">
-                <Play className="w-7 h-7 text-[#FAF8F3] ml-1" />
+              <span className="w-16 h-16 rounded-full bg-[#32105F]/95 border-2 border-[#D8C3F5] flex items-center justify-center shadow-xl">
+                <Play className="w-7 h-7 text-white ml-1" />
               </span>
-              <span className="mt-3 px-3 py-1 rounded-full bg-black/65 text-xs font-medium text-[#FAF8F3]">
+              <span className="mt-3 px-3 py-1 rounded-full bg-[#1D0B38]/80 text-xs font-medium text-white">
                 {language === 'ta' ? 'உண்மையான கடை காணொளி' : 'Tap to Play Real Store Tour'}
               </span>
             </button>
@@ -141,15 +141,15 @@ export function VideoWalkthroughViewer({ onSwitchTo3D, onExit }: VideoWalkthroug
 
           {/* Buffering Spinner */}
           {buffering && !error && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/35 pointer-events-none">
-              <Loader2 className="w-8 h-8 text-[#C6A25E] animate-spin" />
+            <div className="absolute inset-0 flex items-center justify-center bg-[#1D0B38]/40 pointer-events-none">
+              <Loader2 className="w-8 h-8 text-[#D8C3F5] animate-spin" />
             </div>
           )}
 
           {/* Friendly Error State */}
           {error && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#063729]/95 p-6 text-center space-y-3">
-              <AlertCircle className="w-8 h-8 text-[#C6A25E]" />
+            <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#32105F]/95 p-6 text-center space-y-3">
+              <AlertCircle className="w-8 h-8 text-[#D8C3F5]" />
               <p className="text-sm font-medium">
                 {language === 'ta'
                   ? 'இணைய வேகம் குறைவாக இருப்பதால் வீடியோ ஏற்ற முடியவில்லை.'
@@ -158,7 +158,7 @@ export function VideoWalkthroughViewer({ onSwitchTo3D, onExit }: VideoWalkthroug
               <button
                 type="button"
                 onClick={handleReplay}
-                className="px-4 py-2 rounded-lg bg-[#C6A25E] text-[#063729] text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-[#D8C3F5] text-[#1D0B38] text-xs font-semibold cursor-pointer"
               >
                 {language === 'ta' ? 'மீண்டும் முயற்சி செய்' : 'Retry Video'}
               </button>
@@ -175,7 +175,7 @@ export function VideoWalkthroughViewer({ onSwitchTo3D, onExit }: VideoWalkthroug
               value={Math.min(currentTime, duration || 1)}
               onChange={handleSeek}
               aria-label="Seek video"
-              className="w-full h-1.5 accent-[#C6A25E] cursor-pointer"
+              className="w-full h-1.5 accent-[#D8C3F5] cursor-pointer"
             />
             <div className="flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5">
@@ -203,7 +203,7 @@ export function VideoWalkthroughViewer({ onSwitchTo3D, onExit }: VideoWalkthroug
                 >
                   {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                 </button>
-                <span className="tabular-nums text-[11px] text-[#E5E0D4] ml-1">
+                <span className="tabular-nums text-[11px] text-[#EDE5FA] ml-1">
                   {formatTime(currentTime)} / {formatTime(duration || 43)}
                 </span>
               </div>
@@ -221,15 +221,15 @@ export function VideoWalkthroughViewer({ onSwitchTo3D, onExit }: VideoWalkthroug
       </div>
 
       {/* Compact Side / Bottom Shopping Panel */}
-      <aside className="w-full lg:w-[360px] bg-[#063729] border-t lg:border-t-0 lg:border-l border-[#C6A25E]/25 p-4 sm:p-6 shrink-0 flex flex-col gap-4 overflow-y-auto max-h-[34vh] lg:max-h-full">
+      <aside className="w-full lg:w-[360px] bg-[#32105F] border-t lg:border-t-0 lg:border-l border-[#D8C3F5]/25 p-4 sm:p-6 shrink-0 flex flex-col gap-4 overflow-y-auto max-h-[34vh] lg:max-h-full">
         <div className="space-y-1">
-          <p className="text-[11px] font-semibold tracking-wider uppercase text-[#C6A25E]">
+          <p className="text-[11px] font-semibold tracking-wider uppercase text-[#D8C3F5]">
             {language === 'ta' ? 'நேரடி கடை சுற்றுலா' : 'Real Store Walkthrough'}
           </p>
           <h2 className="font-display text-lg sm:text-xl font-semibold text-white">
             AASIM SUPER MARKET
           </h2>
-          <p className="text-xs text-[#CFC8B7] leading-relaxed">
+          <p className="text-xs text-[#CBBCE6] leading-relaxed">
             {language === 'ta'
               ? 'எங்கள் கடையின் உண்மையான உட்புறத்தை பாருங்கள். ஒலி இயல்பாக நிறுத்தப்பட்டுள்ளது.'
               : 'Recorded inside our Kadayanallur store. Video starts muted and streams on demand to save mobile data.'}
@@ -237,7 +237,7 @@ export function VideoWalkthroughViewer({ onSwitchTo3D, onExit }: VideoWalkthroug
         </div>
 
         <div className="space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#CFC8B7]">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#CBBCE6]">
             {language === 'ta' ? 'பிரிவுகளை வாங்குக' : 'Shop Departments'}
           </p>
           <div className="flex flex-wrap gap-2">
@@ -245,7 +245,7 @@ export function VideoWalkthroughViewer({ onSwitchTo3D, onExit }: VideoWalkthroug
               <Link
                 key={cat.id}
                 to={`/shop?cat=${encodeURIComponent(cat.id)}`}
-                className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/15 hover:border-[#C6A25E] text-xs font-medium text-[#FAF8F3] transition-colors"
+                className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/15 hover:border-[#D8C3F5] text-xs font-medium text-white transition-colors"
               >
                 {language === 'ta' ? cat.nameTa : cat.name}
               </Link>
@@ -256,7 +256,7 @@ export function VideoWalkthroughViewer({ onSwitchTo3D, onExit }: VideoWalkthroug
         <div className="mt-auto pt-2 flex flex-wrap gap-2">
           <Link
             to="/shop"
-            className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#C6A25E] text-[#063729] text-xs font-semibold hover:bg-[#D5B474]"
+            className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-white text-[#32105F] text-xs font-semibold hover:bg-[#EEE7F8] transition-colors"
           >
             <ShoppingBag className="w-3.5 h-3.5" />
             <span>{language === 'ta' ? 'இப்போது வாங்க' : 'Shop Now'}</span>
@@ -264,14 +264,14 @@ export function VideoWalkthroughViewer({ onSwitchTo3D, onExit }: VideoWalkthroug
           <button
             type="button"
             onClick={onSwitchTo3D}
-            className="px-3.5 py-2.5 rounded-lg border border-white/25 text-xs font-medium text-white hover:border-[#C6A25E] cursor-pointer"
+            className="px-3.5 py-2.5 rounded-lg border border-white/25 text-xs font-medium text-white hover:border-[#D8C3F5] cursor-pointer"
           >
             {language === 'ta' ? '3D கடை' : '3D Store'}
           </button>
           <button
             type="button"
             onClick={onExit}
-            className="inline-flex items-center gap-1 px-3 py-2.5 rounded-lg border border-white/15 text-xs text-[#D6D2C6] hover:text-white cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 py-2.5 rounded-lg border border-white/15 text-xs text-[#EDE5FA] hover:text-white cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
             <span>{language === 'ta' ? 'வெளியேறு' : 'Exit'}</span>

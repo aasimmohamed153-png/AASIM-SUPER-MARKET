@@ -5,25 +5,27 @@
   --font-sans: "Plus Jakarta Sans", "Noto Sans Tamil", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --color-emerald-deep: #063729;
-  --color-emerald-forest: #0b4f3b;
-  --color-emerald-soft: #136b51;
-  --color-gold-champagne: #c6a25e;
-  --color-gold-muted: #9e7e3e;
-  --color-gold-pale: #f2ead8;
-  --color-ivory: #faf8f3;
-  --color-ivory-warm: #f2eee4;
-  --color-charcoal: #161918;
-  --color-charcoal-muted: #4b524f;
-  --color-hairline: #e4dfd2;
+  --color-royal-purple: #32105f;
+  --color-luxury-violet: #7138b8;
+  --color-deep-purple: #1d0b38;
+  --color-pure-white: #ffffff;
+  --color-soft-bg: #f8f6fc;
+  --color-lavender: #eee7f8;
+  --color-lavender-light: #f4effb;
+  --color-lavender-accent: #d8c3f5;
+  --color-ink: #1b1426;
+  --color-ink-muted: #4f4560;
+  --color-ink-subtle: #6d637e;
+  --color-hairline: #e3d9f0;
+  --color-border-strong: #d5c7e8;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
-    background-color: var(--color-ivory);
-    color: var(--color-charcoal);
+    background-color: var(--color-soft-bg);
+    color: var(--color-ink);
   }
 
   h1, h2, h3, h4, .font-display {
@@ -34,6 +36,15 @@
     text-wrap: balance;
   }
 
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-luxury-violet);
+    outline-offset: 2px;
+  }
+
   /* Tabular figures for prices, quantities, SKUs, and analytics */
   .tabular-nums {
     font-variant-numeric: tabular-nums;
@@ -42,6 +53,14 @@
 
 .font-tamil {
   font-family: "Noto Sans Tamil", "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+.shadow-luxury {
+  box-shadow: 0 2px 12px -4px rgba(50, 16, 95, 0.08);
+}
+
+.shadow-luxury-hover {
+  box-shadow: 0 18px 36px -16px rgba(50, 16, 95, 0.22);
 }
 
 @media (prefers-reduced-motion: reduce) {

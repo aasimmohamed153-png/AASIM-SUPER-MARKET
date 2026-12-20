@@ -2,6 +2,8 @@ import { Brand, Category, Coupon, Product, StoreSettings } from '../types/store'
 
 export const MEDIA = {
   hero: '/src/assets/images/hero_luxury_grocery_1797756726121.jpg',
+  heroPurple: '/src/assets/images/hero_purple_luxury_1797775163254.jpg',
+  promoReserve: '/src/assets/images/promo_purple_reserve_1797775159543.jpg',
   produce: '/src/assets/images/cat_fresh_produce_1797756726610.jpg',
   pantry: '/src/assets/images/cat_pantry_spices_1797756726408.jpg',
   dairy: '/src/assets/images/cat_dairy_bakery_1797756727570.jpg',

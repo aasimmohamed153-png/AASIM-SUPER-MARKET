@@ -31,25 +31,25 @@ export function createFacadeSignTexture(anisotropy: number): THREE.CanvasTexture
   const [canvas, ctx] = createCanvas(1024, 256);
 
   const drawBase = (logoImg?: HTMLImageElement) => {
-    // Deep emerald background with subtle metallic gradient
+    // Deep royal purple background with subtle metallic gradient
     const grad = ctx.createLinearGradient(0, 0, 1024, 256);
-    grad.addColorStop(0, '#04271D');
-    grad.addColorStop(0.5, '#063729');
-    grad.addColorStop(1, '#04271D');
+    grad.addColorStop(0, '#1D0B38');
+    grad.addColorStop(0.5, '#32105F');
+    grad.addColorStop(1, '#1D0B38');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1024, 256);
 
-    // Fine champagne gold inner border
-    ctx.strokeStyle = '#C6A25E';
+    // Fine lavender inner border
+    ctx.strokeStyle = '#D8C3F5';
     ctx.lineWidth = 5;
     ctx.strokeRect(18, 18, 988, 220);
 
     // Official ASM logo badge on the left
-    ctx.fillStyle = '#0B4F3B';
+    ctx.fillStyle = '#7138B8';
     ctx.beginPath();
     ctx.roundRect(42, 58, 140, 140, 22);
     ctx.fill();
-    ctx.strokeStyle = '#C6A25E';
+    ctx.strokeStyle = '#D8C3F5';
     ctx.lineWidth = 3;
     ctx.stroke();
 
@@ -60,7 +60,7 @@ export function createFacadeSignTexture(anisotropy: number): THREE.CanvasTexture
       const drawH = boxW * aspect;
       ctx.drawImage(logoImg, 42 + (140 - drawW) / 2, 58 + (140 - drawH) / 2, drawW, drawH);
     } else {
-      ctx.fillStyle = '#FAF8F3';
+      ctx.fillStyle = '#FFFFFF';
       ctx.font = '700 44px "Outfit", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -68,17 +68,17 @@ export function createFacadeSignTexture(anisotropy: number): THREE.CanvasTexture
     }
 
     // Main English wordmark
-    ctx.fillStyle = '#FAF8F3';
+    ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 64px "Outfit", "Inter", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText('AASIM SUPER MARKET', 206, 108);
 
-    // Champagne gold accent divider + Tamil subtitle
-    ctx.fillStyle = '#C6A25E';
+    // Lavender accent divider + Tamil subtitle
+    ctx.fillStyle = '#D8C3F5';
     ctx.fillRect(206, 150, 760, 3);
 
-    ctx.fillStyle = '#E6CFA0';
+    ctx.fillStyle = '#EEE7F8';
     ctx.font = '600 30px "Noto Sans Tamil", "Inter", sans-serif';
     ctx.fillText('ஆசிம் சூப்பர் மார்க்கெட்  ·  KADAYANALLUR', 208, 188);
   };
@@ -105,20 +105,20 @@ export function createAisleSignTexture(
 ): THREE.CanvasTexture {
   const [canvas, ctx] = createCanvas(512, 160);
 
-  ctx.fillStyle = '#063729';
+  ctx.fillStyle = '#32105F';
   ctx.fillRect(0, 0, 512, 160);
 
-  ctx.strokeStyle = '#C6A25E';
+  ctx.strokeStyle = '#D8C3F5';
   ctx.lineWidth = 6;
   ctx.strokeRect(10, 10, 492, 140);
 
-  ctx.fillStyle = '#FAF8F3';
+  ctx.fillStyle = '#FFFFFF';
   ctx.font = '700 40px "Outfit", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(title.toUpperCase(), 256, 64);
 
-  ctx.fillStyle = '#C6A25E';
+  ctx.fillStyle = '#D8C3F5';
   ctx.font = '600 24px "Noto Sans Tamil", sans-serif';
   ctx.fillText(subtitleTa, 256, 114);
 
@@ -192,12 +192,12 @@ export function createDoorBadgeTexture(anisotropy: number): THREE.CanvasTexture 
   const drawBadge = (logoImg?: HTMLImageElement) => {
     ctx.clearRect(0, 0, 256, 256);
 
-    ctx.fillStyle = 'rgba(6, 55, 41, 0.9)';
+    ctx.fillStyle = 'rgba(50, 16, 95, 0.92)';
     ctx.beginPath();
     ctx.roundRect(24, 24, 208, 208, 36);
     ctx.fill();
 
-    ctx.strokeStyle = '#C6A25E';
+    ctx.strokeStyle = '#D8C3F5';
     ctx.lineWidth = 6;
     ctx.stroke();
 
@@ -208,14 +208,14 @@ export function createDoorBadgeTexture(anisotropy: number): THREE.CanvasTexture 
       const drawH = boxW * aspect;
       ctx.drawImage(logoImg, (256 - drawW) / 2, 54 + (108 - drawH) / 2, drawW, drawH);
     } else {
-      ctx.fillStyle = '#FAF8F3';
+      ctx.fillStyle = '#FFFFFF';
       ctx.font = '700 62px "Outfit", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('ASM', 128, 108);
     }
 
-    ctx.fillStyle = '#C6A25E';
+    ctx.fillStyle = '#D8C3F5';
     ctx.font = '600 22px "Outfit", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

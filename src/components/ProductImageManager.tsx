@@ -193,10 +193,10 @@ export function ProductImageManager({
   };
 
   return (
-    <div className="bg-[#FAF8F3] border border-[#E4DFD2] rounded-xl p-4 sm:p-5 space-y-4">
+    <div className="bg-[#F8F6FC] border border-[#E3D9F0] rounded-xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-[#063729]">
-          <ImageIcon className="w-4 h-4" />
+        <div className="flex items-center gap-2 text-[#1D0B38]">
+          <ImageIcon className="w-4 h-4 text-[#7138B8]" />
           <h3 className="text-xs font-semibold uppercase tracking-wide">Product Image</h3>
         </div>
         {(hasUpload || Boolean(value.externalUrl.trim())) && (
@@ -213,7 +213,7 @@ export function ProductImageManager({
       <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
         {/* Live Preview */}
         <div className="md:col-span-4 space-y-2">
-          <div className="aspect-[4/3] w-full rounded-lg overflow-hidden border border-[#D8D1C2] bg-[#F2EEE4]">
+          <div className="aspect-[4/3] w-full rounded-xl overflow-hidden border border-[#D5C7E8] bg-[#EEE7F8]">
             <ResilientImage
               src={activePreviewUrl}
               alt={productLabel}
@@ -221,7 +221,7 @@ export function ProductImageManager({
               onLoadStatusChange={handleLoadStatus}
             />
           </div>
-          <div className="flex items-center justify-between text-[11px] text-[#666E6A]">
+          <div className="flex items-center justify-between text-[11px] text-[#6D637E]">
             <span>
               {activePreviewUrl
                 ? previewLoadStatus === 'error'
@@ -237,10 +237,10 @@ export function ProductImageManager({
         {/* Inputs */}
         <div className="md:col-span-8 space-y-4">
           {/* Option 1: File Upload */}
-          <div className="bg-white border border-[#E4DFD2] rounded-lg p-3.5 space-y-2.5">
+          <div className="bg-white border border-[#E3D9F0] rounded-xl p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-medium text-[#161918] flex items-center gap-1.5">
-                <Upload className="w-3.5 h-3.5 text-[#063729]" />
+              <label className="text-xs font-medium text-[#1B1426] flex items-center gap-1.5">
+                <Upload className="w-3.5 h-3.5 text-[#7138B8]" />
                 1. Upload from device (JPG, PNG, WebP, GIF, AVIF · max 5 MB)
               </label>
               {hasUpload && (
@@ -268,7 +268,7 @@ export function ProductImageManager({
                 type="button"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#063729] text-white rounded-lg hover:bg-[#0B4F3B] disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#32105F] text-white rounded-lg hover:bg-[#7138B8] transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {hasUpload ? <RefreshCw className="w-3.5 h-3.5" /> : <Upload className="w-3.5 h-3.5" />}
                 {uploading
@@ -278,16 +278,16 @@ export function ProductImageManager({
                   : 'Choose Image File'}
               </button>
               {hasUpload && !uploading && (
-                <span className="text-[11px] text-[#063729] font-medium flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> Ready to save
+                <span className="text-[11px] text-[#32105F] font-medium flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#7138B8]" /> Ready to save
                 </span>
               )}
             </div>
 
             {uploading && (
-              <div className="w-full h-1.5 bg-[#EAE5D9] rounded-full overflow-hidden">
+              <div className="w-full h-1.5 bg-[#EEE7F8] rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-[#063729] transition-all duration-150"
+                  className="h-full bg-[#7138B8] transition-all duration-150"
                   style={{ width: `${Math.max(4, progress)}%` }}
                 />
               </div>
@@ -301,15 +301,15 @@ export function ProductImageManager({
             )}
 
             {uploadSuccess && !uploading && !uploadError && (
-              <p className="text-[11px] text-[#063729]">{uploadSuccess}</p>
+              <p className="text-[11px] text-[#32105F]">{uploadSuccess}</p>
             )}
           </div>
 
           {/* Option 2: Paste Image URL */}
-          <div className="bg-white border border-[#E4DFD2] rounded-lg p-3.5 space-y-2">
+          <div className="bg-white border border-[#E3D9F0] rounded-xl p-3.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-medium text-[#161918] flex items-center gap-1.5">
-                <Link2 className="w-3.5 h-3.5 text-[#063729]" />
+              <label className="text-xs font-medium text-[#1B1426] flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5 text-[#7138B8]" />
                 2. Paste public image URL (HTTP / HTTPS)
               </label>
               {value.externalUrl.trim() && (
@@ -334,7 +334,7 @@ export function ProductImageManager({
                 });
               }}
               placeholder="https://example.com/product-photo.jpg"
-              className="w-full px-3 py-2 text-xs bg-[#FAF8F3] border border-[#D8D1C2] rounded-lg focus:outline-none focus:border-[#063729]"
+              className="w-full px-3 py-2 text-xs bg-[#F8F6FC] border border-[#D5C7E8] rounded-lg text-[#1B1426] focus:outline-none focus:border-[#7138B8]"
             />
             {!urlValidation.valid && urlValidation.reason && (
               <p className="text-[11px] text-[#991B1B] flex items-center gap-1">
@@ -354,8 +354,8 @@ export function ProductImageManager({
 
           {/* Primary Image Selector when BOTH options are provided */}
           {bothPresent && (
-            <div className="bg-[#F2EEE4] border border-[#D8D1C2] rounded-lg p-3 space-y-2">
-              <p className="text-[11px] font-semibold text-[#063729]">
+            <div className="bg-[#EEE7F8] border border-[#D5C7E8] rounded-xl p-3 space-y-2">
+              <p className="text-[11px] font-semibold text-[#1D0B38]">
                 Both image options provided — choose primary image to display:
               </p>
               <div className="flex flex-wrap gap-2">
@@ -371,8 +371,8 @@ export function ProductImageManager({
                     onClick={() => onChange({ ...value, primarySource: opt.id })}
                     className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
                       value.primarySource === opt.id
-                        ? 'bg-[#063729] text-white border-[#063729]'
-                        : 'bg-white text-[#063729] border-[#D8D1C2] hover:border-[#063729]'
+                        ? 'bg-[#32105F] text-white border-[#32105F]'
+                        : 'bg-white text-[#32105F] border-[#D5C7E8] hover:border-[#7138B8]'
                     }`}
                   >
                     {opt.label}

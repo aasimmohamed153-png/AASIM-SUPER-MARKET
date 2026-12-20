@@ -445,8 +445,8 @@ export function StoreScene3D({
               style={{ opacity: 0, pointerEvents: 'none', top: 0, left: 0 }}
               className={`absolute px-3 py-1.5 rounded-full text-[11px] font-semibold border shadow-md whitespace-nowrap cursor-pointer transition-colors ${
                 isSelected
-                  ? 'bg-[#C6A25E] text-[#063729] border-[#FAF8F3]'
-                  : 'bg-[#063729]/92 text-[#FAF8F3] border-[#C6A25E] hover:bg-[#0B4F3B]'
+                  ? 'bg-[#D8C3F5] text-[#1D0B38] border-white'
+                  : 'bg-[#32105F]/92 text-white border-[#D8C3F5] hover:bg-[#7138B8]'
               }`}
             >
               {language === 'ta' ? spot.labelTa : spot.label}
