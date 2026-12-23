@@ -144,7 +144,13 @@ export function AdminDashboardPage() {
   const [eDescription, setEDescription] = useState('');
   const [eImage, setEImage] = useState<ProductImageValue>(() => createInitialImageValue());
   const [eImageUploading, setEImageUploading] = useState(false);
+  const [ePublished, setEPublished] = useState(true);
   const [savingEdit, setSavingEdit] = useState(false);
+
+  // Inventory filter & search state
+  const [inventoryFilter, setInventoryFilter] = useState<'all' | 'published' | 'pending' | 'no_image'>('all');
+  const [inventoryBrand, setInventoryBrand] = useState('all');
+  const [inventorySearch, setInventorySearch] = useState('');
 
   // Store settings form
   const [sAnnouncement, setSAnnouncement] = useState(settings.announcement);
@@ -301,13 +307,48 @@ export function AdminDashboardPage() {
     return Array.from(map.entries()).map(([date, revenue]) => ({ date, revenue }));
   }, [orders]);
 
+  const inventoryBrandOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    products.forEach((p) => {
+      const b = p.brand.trim();
+      if (b) map.set(b.toLowerCase(), b);
+    });
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [products]);
+
+  const inventoryCounts = useMemo(() => {
+    const published = products.filter((p) => p.published !== false).length;
+    const pending = products.filter((p) => p.published === false).length;
+    const noImage = products.filter((p) => !p.imageUrl?.trim()).length;
+    return { total: products.length, published, pending, noImage };
+  }, [products]);
+
+  const filteredInventory = useMemo(() => {
+    const tokens = inventorySearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return products.filter((p) => {
+      if (inventoryFilter === 'published' && p.published === false) return false;
+      if (inventoryFilter === 'pending' && p.published !== false) return false;
+      if (inventoryFilter === 'no_image' && p.imageUrl?.trim()) return false;
+      if (inventoryBrand !== 'all' && p.brand.toLowerCase() !== inventoryBrand.toLowerCase()) return false;
+      if (tokens.length > 0) {
+        const hay = `${p.name} ${p.nameTa} ${p.brand} ${p.sku} ${p.categoryId}`.toLowerCase();
+        if (!tokens.every((t) => hay.includes(t))) return false;
+      }
+      return true;
+    });
+  }, [products, inventoryFilter, inventoryBrand, inventorySearch]);
+
   const handleSeed = async () => {
     setSeeding(true);
     try {
       const count = await seedFirestoreCatalog();
-      showToast(`Seeded ${count} documents into Firestore`);
+      showToast(
+        count > 0
+          ? `Synced ${count} new catalog records to Firestore (existing records preserved)`
+          : 'Catalog is already up to date in Firestore'
+      );
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Seed failed');
+      showToast(error instanceof Error ? error.message : 'Sync failed');
     } finally {
       setSeeding(false);
     }
@@ -394,7 +435,19 @@ export function AdminDashboardPage() {
     }
     const id = sanitizeId(pName);
     if (!id) return;
+    const dup = products.find(
+      (p) =>
+        p.id === id ||
+        (p.brand.trim().toLowerCase() === pBrand.trim().toLowerCase() &&
+          p.name.trim().toLowerCase() === pName.trim().toLowerCase())
+    );
+    if (dup) {
+      showToast(`"${dup.name}" (${dup.brand}) already exists. Edit the existing record instead.`);
+      return;
+    }
     const finalImageUrl = resolvePrimaryImageUrl(pImage);
+    const parsedPrice = Number(pPrice) || 0;
+    const isPublishReady = parsedPrice > 0 && pUnit.trim().length > 0 && pUnit.trim().toLowerCase() !== 'pending';
     try {
       await setDoc(doc(db, 'products', id), {
         sku: `ASM-${id.slice(0, 5).toUpperCase()}`,
@@ -405,24 +458,25 @@ export function AdminDashboardPage() {
         descriptionTa: pNameTa.trim() || pName.trim(),
         categoryId: pCat,
         brand: pBrand.trim().slice(0, 80),
-        price: Number(pPrice) || 0,
-        mrp: Math.max(Number(pPrice) || 0, Number(pMrp) || 0),
+        price: parsedPrice,
+        mrp: Math.max(parsedPrice, Number(pMrp) || 0),
         gstRate: Number(pGst) || 0,
         stock: Number(pStock) || 0,
-        unit: pUnit.trim().slice(0, 40),
-        origin: 'Tamil Nadu',
+        unit: pUnit.trim().slice(0, 40) || 'Pending',
+        origin: '',
         imageUrl: finalImageUrl,
-        rating: 4.8,
+        rating: 0,
         featured: false,
         bestseller: false,
         specialOffer: false,
+        published: isPublishReady,
         updatedAt: serverTimestamp(),
       });
       setPName('');
       setPNameTa('');
       setPImage(createInitialImageValue());
       await refreshCatalog();
-      showToast('Product saved to Firestore');
+      showToast(isPublishReady ? 'Product saved to Firestore' : 'Saved as Pending Details (set price & unit to publish)');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, `products/${id}`);
     }
@@ -441,6 +495,7 @@ export function AdminDashboardPage() {
     setEUnit(product.unit);
     setEDescription(product.description || '');
     setEImage(createInitialImageValue(product.imageUrl));
+    setEPublished(product.published !== false);
   };
 
   const closeEditProduct = () => {
@@ -465,6 +520,12 @@ export function AdminDashboardPage() {
     }
     const finalImageUrl = resolvePrimaryImageUrl(eImage);
     const previousImageUrl = editingProduct.imageUrl;
+    const parsedPrice = Number(ePrice) || 0;
+    const cleanedUnit = eUnit.trim().slice(0, 40);
+    if (ePublished && (parsedPrice <= 0 || !cleanedUnit || cleanedUnit.toLowerCase() === 'pending')) {
+      showToast('Enter a valid price (> ₹0) and pack weight/unit before publishing.');
+      return;
+    }
 
     setSavingEdit(true);
     try {
@@ -473,21 +534,22 @@ export function AdminDashboardPage() {
         slug: editingProduct.slug,
         name: eName.trim().slice(0, 140),
         nameTa: (eNameTa.trim() || eName.trim()).slice(0, 180),
-        description: (eDescription.trim() || `${eName.trim()} curated for AASIM SUPER MARKET.`).slice(0, 800),
-        descriptionTa: (editingProduct.descriptionTa || eNameTa.trim() || eName.trim()).slice(0, 1000),
+        description: eDescription.trim().slice(0, 800),
+        descriptionTa: (editingProduct.descriptionTa || '').slice(0, 1000),
         categoryId: eCat,
         brand: eBrand.trim().slice(0, 80),
-        price: Number(ePrice) || 0,
-        mrp: Math.max(Number(ePrice) || 0, Number(eMrp) || 0),
+        price: parsedPrice,
+        mrp: Math.max(parsedPrice, Number(eMrp) || 0),
         gstRate: Number(eGst) || 0,
         stock: Math.max(0, Number(eStock) || 0),
-        unit: eUnit.trim().slice(0, 40),
-        origin: editingProduct.origin || 'Tamil Nadu',
+        unit: cleanedUnit || 'Pending',
+        origin: editingProduct.origin || '',
         imageUrl: finalImageUrl,
-        rating: editingProduct.rating ?? 4.8,
+        rating: editingProduct.rating ?? 0,
         featured: Boolean(editingProduct.featured),
         bestseller: Boolean(editingProduct.bestseller),
         specialOffer: Boolean(editingProduct.specialOffer),
+        published: ePublished,
         updatedAt: serverTimestamp(),
       });
 
@@ -528,6 +590,7 @@ export function AdminDashboardPage() {
         featured: p.featured,
         bestseller: p.bestseller,
         specialOffer: p.specialOffer,
+        published: p.published !== false,
         updatedAt: serverTimestamp(),
       });
       await refreshCatalog();
@@ -1080,64 +1143,149 @@ export function AdminDashboardPage() {
               </button>
             </form>
 
+            <div className="bg-white border border-[#E3D9F0] rounded-xl p-4 sm:p-5 space-y-4 shadow-luxury">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {(
+                    [
+                      ['all', `All (${inventoryCounts.total})`],
+                      ['published', `Published (${inventoryCounts.published})`],
+                      ['pending', `Pending Details (${inventoryCounts.pending})`],
+                      ['no_image', `Needs Image (${inventoryCounts.noImage})`],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setInventoryFilter(key)}
+                      className={`px-3.5 py-1.5 rounded-full font-medium transition-all cursor-pointer whitespace-nowrap ${
+                        inventoryFilter === key
+                          ? 'bg-[#32105F] text-white'
+                          : 'bg-[#F8F6FC] border border-[#E3D9F0] text-[#4F4560] hover:border-[#7138B8]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSeed}
+                  disabled={seeding}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#EEE7F8] text-[#32105F] border border-[#D5C7E8] rounded-lg hover:bg-[#32105F] hover:text-white transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                >
+                  {seeding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Database className="w-3.5 h-3.5" />}
+                  {seeding ? 'Syncing...' : 'Sync Brand Catalog'}
+                </button>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2.5 text-sm">
+                <input
+                  type="text"
+                  value={inventorySearch}
+                  onChange={(e) => setInventorySearch(e.target.value)}
+                  placeholder="Search by product name, brand, or SKU..."
+                  className="flex-1 px-3 py-2 text-xs bg-[#F8F6FC] border border-[#D5C7E8] rounded-lg focus:outline-none focus:border-[#7138B8]"
+                />
+                <select
+                  value={inventoryBrand}
+                  onChange={(e) => setInventoryBrand(e.target.value)}
+                  aria-label="Filter inventory by brand"
+                  className="px-3 py-2 text-xs bg-[#F8F6FC] border border-[#D5C7E8] rounded-lg focus:outline-none focus:border-[#7138B8]"
+                >
+                  <option value="all">All Brands ({inventoryBrandOptions.length})</option>
+                  {inventoryBrandOptions.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-[11px] text-[#6D637E]">
+                Showing {filteredInventory.length} of {products.length} products. Sync never overwrites or deletes existing Firestore records.
+              </p>
+            </div>
+
             <div className="bg-white border border-[#E3D9F0] rounded-xl overflow-x-auto shadow-luxury">
               <table className="w-full text-sm text-left">
                 <thead className="bg-[#EEE7F8] text-xs text-[#4F4560] uppercase">
                   <tr>
                     <th className="px-4 py-3">SKU</th>
                     <th className="px-4 py-3">Product</th>
+                    <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3 text-right">Price</th>
                     <th className="px-4 py-3 text-right">Stock</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E3D9F0]">
-                  {products.map((p) => (
-                    <tr key={p.id} className="hover:bg-[#F8F6FC]">
-                      <td className="px-4 py-3 font-mono text-xs text-[#6D637E]">{p.sku}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#EEE7F8] border border-[#E3D9F0] shrink-0">
-                            <ResilientImage src={p.imageUrl} alt={p.name} />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-medium text-[#1B1426] truncate">{p.name}</p>
-                            <p className="text-xs text-[#6D637E]">{p.brand} · {p.unit}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-right tabular-nums">{formatINR(p.price)}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">
-                        <span className={p.stock <= 10 ? 'text-[#B91C1C] font-semibold' : ''}>
-                          {p.stock}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right space-x-3 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => openEditProduct(p)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#32105F] hover:underline cursor-pointer"
-                        >
-                          <Pencil className="w-3.5 h-3.5" /> Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleAdjustStock(p, p.stock + 10)}
-                          className="text-xs text-[#7138B8] underline cursor-pointer"
-                        >
-                          +10 Stock
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProduct(p)}
-                          aria-label={`Delete ${p.name}`}
-                          className="text-[#6D637E] hover:text-[#B91C1C] cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4 inline" />
-                        </button>
+                  {filteredInventory.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-10 text-center text-xs text-[#6D637E]">
+                        No products match your current filter.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    filteredInventory.map((p) => (
+                      <tr key={p.id} className="hover:bg-[#F8F6FC]">
+                        <td className="px-4 py-3 font-mono text-xs text-[#6D637E] whitespace-nowrap">{p.sku}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#F8F6FC] border border-[#E3D9F0] shrink-0">
+                              <ResilientImage src={p.imageUrl} alt={p.name} fallbackBrand={p.brand} />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-medium text-[#1B1426] truncate">{p.name}</p>
+                              <p className="text-xs text-[#6D637E]">
+                                {p.brand} · {p.unit}
+                                {!p.imageUrl?.trim() && <span className="text-[#7138B8]"> · No image</span>}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span
+                            className={`text-[11px] font-semibold px-2.5 py-1 rounded-full ${
+                              p.published === false
+                                ? 'bg-[#EEE7F8] text-[#7138B8]'
+                                : 'bg-[#E6F4EC] text-[#15603E]'
+                            }`}
+                          >
+                            {p.published === false ? 'Pending' : 'Published'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
+                          {p.price > 0 ? formatINR(p.price) : <span className="text-xs text-[#6D637E]">—</span>}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          <span className={p.published !== false && p.stock <= 10 ? 'text-[#B91C1C] font-semibold' : ''}>
+                            {p.stock}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right space-x-3 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => openEditProduct(p)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-[#32105F] hover:underline cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleAdjustStock(p, p.stock + 10)}
+                            className="text-xs text-[#7138B8] underline cursor-pointer"
+                          >
+                            +10 Stock
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteProduct(p)}
+                            aria-label={`Delete ${p.name}`}
+                            className="text-[#6D637E] hover:text-[#B91C1C] cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4 inline" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1255,6 +1403,21 @@ export function AdminDashboardPage() {
                       onUploadingChange={setEImageUploading}
                       initialStorageUrl={editingProduct.imageUrl}
                     />
+
+                    <label className="flex items-start gap-2.5 bg-[#F8F6FC] border border-[#E3D9F0] rounded-xl p-3.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={ePublished}
+                        onChange={(e) => setEPublished(e.target.checked)}
+                        className="mt-0.5 accent-[#32105F]"
+                      />
+                      <span className="text-xs">
+                        <strong className="text-[#1D0B38] block">Publish on Storefront</strong>
+                        <span className="text-[#6D637E]">
+                          Requires a valid selling price (&gt; ₹0) and pack weight/unit. Unpublished items remain hidden from customers.
+                        </span>
+                      </span>
+                    </label>
 
                     <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-[#E3D9F0]">
                       <button

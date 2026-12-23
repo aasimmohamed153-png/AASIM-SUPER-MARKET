@@ -25,11 +25,11 @@ import {
 } from 'firebase/firestore';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ALL_INITIAL_BRANDS,
+  ALL_INITIAL_PRODUCTS,
   DEFAULT_SETTINGS,
-  INITIAL_BRANDS,
   INITIAL_CATEGORIES,
   INITIAL_COUPONS,
-  INITIAL_PRODUCTS,
 } from '../data/catalog';
 import {
   ADMIN_EMAIL,
@@ -75,6 +75,7 @@ interface StoreContextValue {
 
   // Catalog (live Firestore if seeded, otherwise curated initial catalog)
   products: Product[];
+  publishedProducts: Product[];
   categories: Category[];
   brands: Brand[];
   settings: StoreSettings;
@@ -137,9 +138,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
 
-  const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
+  const [products, setProducts] = useState<Product[]>(ALL_INITIAL_PRODUCTS);
   const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
-  const [brands, setBrands] = useState<Brand[]>(INITIAL_BRANDS);
+  const [brands, setBrands] = useState<Brand[]>(ALL_INITIAL_BRANDS);
   const [settings, setSettings] = useState<StoreSettings>(DEFAULT_SETTINGS);
   const [catalogSource, setCatalogSource] = useState<'firestore' | 'initial'>('initial');
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -308,11 +309,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const refreshCatalog = useCallback(async () => {
     setCatalogLoading(true);
     try {
-      const prodSnap = await getDocs(query(collection(db, 'products'), limit(100)));
+      const prodSnap = await getDocs(query(collection(db, 'products'), limit(500)));
       if (!prodSnap.empty) {
         const loadedProducts: Product[] = prodSnap.docs.map((d) => {
           const data = d.data() as Record<string, unknown>;
-          const fallback = INITIAL_PRODUCTS.find((p) => p.id === d.id);
+          const fallback = ALL_INITIAL_PRODUCTS.find((p) => p.id === d.id);
+          const hasPublishedField = typeof data.published === 'boolean';
           return {
             id: d.id,
             sku: String(data.sku ?? fallback?.sku ?? d.id),
@@ -321,19 +323,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             nameTa: String(data.nameTa ?? fallback?.nameTa ?? data.name ?? ''),
             description: String(data.description ?? fallback?.description ?? ''),
             descriptionTa: String(data.descriptionTa ?? fallback?.descriptionTa ?? data.description ?? ''),
-            categoryId: String(data.categoryId ?? 'daily-essentials'),
-            brand: String(data.brand ?? 'Aasim Reserve'),
+            categoryId: String(data.categoryId ?? fallback?.categoryId ?? 'daily-essentials'),
+            brand: String(data.brand ?? fallback?.brand ?? 'Aasim Reserve'),
             price: Number(data.price ?? 0),
             mrp: Number(data.mrp ?? data.price ?? 0),
-            gstRate: Number(data.gstRate ?? 5),
+            gstRate: Number(data.gstRate ?? 0),
             stock: Number(data.stock ?? 0),
-            unit: String(data.unit ?? '1 unit'),
-            origin: String(data.origin ?? 'Tamil Nadu'),
+            unit: String(data.unit ?? fallback?.unit ?? 'Pending'),
+            origin: String(data.origin ?? fallback?.origin ?? ''),
             imageUrl: String(data.imageUrl ?? fallback?.imageUrl ?? ''),
-            rating: Number(data.rating ?? 4.8),
+            rating: Number(data.rating ?? fallback?.rating ?? 0),
             featured: Boolean(data.featured),
             bestseller: Boolean(data.bestseller),
             specialOffer: Boolean(data.specialOffer),
+            published: hasPublishedField ? Boolean(data.published) : true,
             variants: fallback?.variants,
             tags: fallback?.tags,
           };
@@ -341,7 +344,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setProducts(loadedProducts);
         setCatalogSource('firestore');
       } else {
-        setProducts(INITIAL_PRODUCTS);
+        setProducts(ALL_INITIAL_PRODUCTS);
         setCatalogSource('initial');
       }
 
@@ -364,7 +367,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      const brandSnap = await getDocs(query(collection(db, 'brands'), limit(30)));
+      const brandSnap = await getDocs(query(collection(db, 'brands'), limit(200)));
       if (!brandSnap.empty) {
         setBrands(
           brandSnap.docs.map((d) => {
@@ -372,7 +375,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             return {
               id: d.id,
               name: String(data.name ?? d.id),
-              origin: String(data.origin ?? 'India'),
+              origin: String(data.origin ?? ''),
               specialty: String(data.specialty ?? ''),
             };
           })
@@ -413,86 +416,134 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const seedFirestoreCatalog = useCallback(async () => {
     if (!isAdmin) {
-      throw new Error('Admin privileges required to seed the catalog.');
+      throw new Error('Admin privileges required to sync the catalog.');
     }
     try {
-      const batch = writeBatch(db);
-      let count = 0;
+      // Read existing IDs first so we NEVER overwrite or delete existing records.
+      const [catSnap, brandSnap, prodSnap, settingsSnap] = await Promise.all([
+        getDocs(query(collection(db, 'categories'), limit(100))),
+        getDocs(query(collection(db, 'brands'), limit(300))),
+        getDocs(query(collection(db, 'products'), limit(1000))),
+        getDoc(doc(db, 'settings', 'store')),
+      ]);
+
+      const existingCats = new Set(catSnap.docs.map((d) => d.id));
+      const existingBrands = new Set(brandSnap.docs.map((d) => d.id));
+      const existingBrandNames = new Set(
+        brandSnap.docs.map((d) => String((d.data() as Record<string, unknown>).name ?? '').toLowerCase())
+      );
+      const existingProducts = new Set(prodSnap.docs.map((d) => d.id));
+      const existingProductKeys = new Set(
+        prodSnap.docs.map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return `${String(data.brand ?? '').trim().toLowerCase()}::${String(data.name ?? '').trim().toLowerCase()}`;
+        })
+      );
+
+      type WriteOp = { ref: ReturnType<typeof doc>; data: Record<string, unknown> };
+      const ops: WriteOp[] = [];
 
       INITIAL_CATEGORIES.forEach((cat) => {
-        batch.set(doc(db, 'categories', cat.id), {
-          name: cat.name,
-          nameTa: cat.nameTa,
-          description: cat.description,
-          imageUrl: cat.imageUrl,
-          sortOrder: cat.sortOrder,
+        if (existingCats.has(cat.id)) return;
+        ops.push({
+          ref: doc(db, 'categories', cat.id),
+          data: {
+            name: cat.name,
+            nameTa: cat.nameTa,
+            description: cat.description,
+            imageUrl: cat.imageUrl,
+            sortOrder: cat.sortOrder,
+          },
         });
-        count += 1;
       });
 
-      INITIAL_BRANDS.forEach((b) => {
-        batch.set(doc(db, 'brands', b.id), {
-          name: b.name,
-          origin: b.origin,
-          specialty: b.specialty,
+      ALL_INITIAL_BRANDS.forEach((b) => {
+        if (existingBrands.has(b.id) || existingBrandNames.has(b.name.toLowerCase())) return;
+        ops.push({
+          ref: doc(db, 'brands', b.id),
+          data: {
+            name: b.name,
+            origin: b.origin,
+            specialty: b.specialty,
+          },
         });
-        count += 1;
       });
 
-      INITIAL_COUPONS.forEach((c) => {
-        batch.set(doc(db, 'coupons', c.code), {
-          code: c.code,
-          type: c.type,
-          value: c.value,
-          minOrder: c.minOrder,
-          ...(c.maxDiscount ? { maxDiscount: c.maxDiscount } : {}),
-          active: c.active,
-          description: c.description,
+      for (const c of INITIAL_COUPONS) {
+        const couponSnap = await getDoc(doc(db, 'coupons', c.code));
+        if (couponSnap.exists()) continue;
+        ops.push({
+          ref: doc(db, 'coupons', c.code),
+          data: {
+            code: c.code,
+            type: c.type,
+            value: c.value,
+            minOrder: c.minOrder,
+            ...(c.maxDiscount ? { maxDiscount: c.maxDiscount } : {}),
+            active: c.active,
+            description: c.description,
+          },
         });
-        count += 1;
-      });
+      }
 
-      INITIAL_PRODUCTS.forEach((p) => {
-        batch.set(doc(db, 'products', p.id), {
-          sku: p.sku,
-          slug: p.slug,
-          name: p.name,
-          nameTa: p.nameTa,
-          description: p.description,
-          descriptionTa: p.descriptionTa,
-          categoryId: p.categoryId,
-          brand: p.brand,
-          price: p.price,
-          mrp: p.mrp,
-          gstRate: p.gstRate,
-          stock: p.stock,
-          unit: p.unit,
-          origin: p.origin,
-          imageUrl: p.imageUrl,
-          rating: p.rating,
-          featured: p.featured,
-          bestseller: p.bestseller,
-          specialOffer: p.specialOffer,
-          updatedAt: serverTimestamp(),
+      ALL_INITIAL_PRODUCTS.forEach((p) => {
+        const dedupeKey = `${p.brand.trim().toLowerCase()}::${p.name.trim().toLowerCase()}`;
+        if (existingProducts.has(p.id) || existingProductKeys.has(dedupeKey)) return;
+        ops.push({
+          ref: doc(db, 'products', p.id),
+          data: {
+            sku: p.sku,
+            slug: p.slug,
+            name: p.name,
+            nameTa: p.nameTa,
+            description: p.description,
+            descriptionTa: p.descriptionTa,
+            categoryId: p.categoryId,
+            brand: p.brand,
+            price: p.price,
+            mrp: p.mrp,
+            gstRate: p.gstRate,
+            stock: p.stock,
+            unit: p.unit,
+            origin: p.origin,
+            imageUrl: p.imageUrl,
+            rating: p.rating,
+            featured: p.featured,
+            bestseller: p.bestseller,
+            specialOffer: p.specialOffer,
+            published: p.published ?? true,
+            updatedAt: serverTimestamp(),
+          },
         });
-        count += 1;
       });
 
-      batch.set(doc(db, 'settings', 'store'), {
-        announcement: DEFAULT_SETTINGS.announcement,
-        announcementTa: DEFAULT_SETTINGS.announcementTa,
-        freeDeliveryThreshold: DEFAULT_SETTINGS.freeDeliveryThreshold,
-        deliveryFee: DEFAULT_SETTINGS.deliveryFee,
-        supportPhone: DEFAULT_SETTINGS.supportPhone,
-        supportEmail: DEFAULT_SETTINGS.supportEmail,
-        storeAddress: DEFAULT_SETTINGS.storeAddress,
-        updatedAt: serverTimestamp(),
-      });
-      count += 1;
+      if (!settingsSnap.exists()) {
+        ops.push({
+          ref: doc(db, 'settings', 'store'),
+          data: {
+            announcement: DEFAULT_SETTINGS.announcement,
+            announcementTa: DEFAULT_SETTINGS.announcementTa,
+            freeDeliveryThreshold: DEFAULT_SETTINGS.freeDeliveryThreshold,
+            deliveryFee: DEFAULT_SETTINGS.deliveryFee,
+            supportPhone: DEFAULT_SETTINGS.supportPhone,
+            supportEmail: DEFAULT_SETTINGS.supportEmail,
+            storeAddress: DEFAULT_SETTINGS.storeAddress,
+            updatedAt: serverTimestamp(),
+          },
+        });
+      }
 
-      await batch.commit();
+      // Commit in Firestore-safe chunks of max 400 writes per batch
+      for (let i = 0; i < ops.length; i += 400) {
+        const batch = writeBatch(db);
+        ops.slice(i, i + 400).forEach((op) => {
+          batch.set(op.ref, op.data);
+        });
+        await batch.commit();
+      }
+
       await refreshCatalog();
-      return count;
+      return ops.length;
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'products/seed');
     }
@@ -764,6 +815,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [cart, appliedCoupon, settings.freeDeliveryThreshold, settings.deliveryFee]
   );
 
+  const publishedProducts = useMemo(
+    () => products.filter((p) => p.published !== false),
+    [products]
+  );
+
   const value: StoreContextValue = {
     language,
     setLanguage,
@@ -780,6 +836,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     sendReset,
     signOut,
     products,
+    publishedProducts,
     categories,
     brands,
     settings,

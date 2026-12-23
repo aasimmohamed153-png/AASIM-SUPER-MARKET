@@ -12,7 +12,7 @@ import { db } from '../lib/firebase';
 import { formatINR } from '../lib/format';
 
 export function HomePage() {
-  const { language, products, categories, settings, setConciergeOpen } = useStore();
+  const { language, publishedProducts: products, categories, settings, setConciergeOpen } = useStore();
   const t = useT(language);
   const navigate = useNavigate();
 

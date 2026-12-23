@@ -24,6 +24,7 @@
         "featured": { "type": "boolean" },
         "bestseller": { "type": "boolean" },
         "specialOffer": { "type": "boolean" },
+        "published": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["sku", "slug", "name", "categoryId", "brand", "price", "mrp", "gstRate", "stock", "unit", "updatedAt"]

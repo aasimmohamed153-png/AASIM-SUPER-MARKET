@@ -31,7 +31,7 @@ export function AccountPage() {
     sendReset,
     signOut,
     wishlistIds,
-    products,
+    publishedProducts: products,
     showToast,
   } = useStore();
 

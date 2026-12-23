@@ -24,7 +24,7 @@ export function ProductDetailPage() {
   const { slug } = useParams();
   const {
     language,
-    products,
+    publishedProducts: products,
     categories,
     cart,
     addToCart,
@@ -196,6 +196,8 @@ export function ProductDetailPage() {
               <ResilientImage
                 src={product.imageUrl}
                 alt={product.name}
+                fallbackLabel={product.name}
+                fallbackBrand={product.brand}
                 className="w-full h-full object-cover"
               />
             </div>

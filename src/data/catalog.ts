@@ -1,4 +1,5 @@
 import { Brand, Category, Coupon, Product, StoreSettings } from '../types/store';
+import { CATALOG_BRANDS, CATALOG_EXPANSION_STATS, PENDING_BRAND_PRODUCTS } from './brandCatalog';
 
 export const MEDIA = {
   hero: '/src/assets/images/hero_luxury_grocery_1797756726121.jpg',
@@ -637,3 +638,20 @@ export const TESTIMONIALS = [
     orderNote: 'Emerald Member · 31 orders',
   },
 ];
+
+// Deduplicated full brand roster combining existing house brands and expansion brands
+const existingBrandNames = new Set(INITIAL_BRANDS.map((b) => b.name.toLowerCase()));
+export const ALL_INITIAL_BRANDS: Brand[] = [
+  ...INITIAL_BRANDS,
+  ...CATALOG_BRANDS.filter((b) => !existingBrandNames.has(b.name.toLowerCase())),
+];
+
+// Combined catalog preserving all 20 existing published items plus 87 unpublished pending entries
+const existingProductIds = new Set(INITIAL_PRODUCTS.map((p) => p.id));
+export const ALL_INITIAL_PRODUCTS: Product[] = [
+  ...INITIAL_PRODUCTS.map((p) => ({ ...p, published: p.published ?? true })),
+  ...PENDING_BRAND_PRODUCTS.filter((p) => !existingProductIds.has(p.id)),
+];
+
+export { CATALOG_BRANDS, CATALOG_EXPANSION_STATS, PENDING_BRAND_PRODUCTS };
+

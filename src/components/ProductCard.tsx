@@ -26,6 +26,7 @@ export function ProductCard({ product }: { product: Product }) {
               src={product.imageUrl}
               alt={product.name}
               fallbackLabel={product.name}
+              fallbackBrand={product.brand}
               className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
             />
           </Link>

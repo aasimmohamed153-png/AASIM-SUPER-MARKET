@@ -25,7 +25,7 @@ service cloud.firestore {
     // Validation Blueprints
     function isValidProduct(d) {
       return d.keys().hasAll(['sku', 'slug', 'name', 'categoryId', 'brand', 'price', 'mrp', 'gstRate', 'stock', 'unit', 'updatedAt'])
-        && d.keys().hasOnly(['sku', 'slug', 'name', 'nameTa', 'description', 'descriptionTa', 'categoryId', 'brand', 'price', 'mrp', 'gstRate', 'stock', 'unit', 'origin', 'imageUrl', 'rating', 'featured', 'bestseller', 'specialOffer', 'updatedAt'])
+        && d.keys().hasOnly(['sku', 'slug', 'name', 'nameTa', 'description', 'descriptionTa', 'categoryId', 'brand', 'price', 'mrp', 'gstRate', 'stock', 'unit', 'origin', 'imageUrl', 'rating', 'featured', 'bestseller', 'specialOffer', 'published', 'updatedAt'])
         && d.sku is string && d.sku.size() >= 1 && d.sku.size() <= 40
         && d.slug is string && d.slug.size() >= 1 && d.slug.size() <= 100
         && d.name is string && d.name.size() >= 1 && d.name.size() <= 140
@@ -45,6 +45,7 @@ service cloud.firestore {
         && (!('featured' in d) || d.featured is bool)
         && (!('bestseller' in d) || d.bestseller is bool)
         && (!('specialOffer' in d) || d.specialOffer is bool)
+        && (!('published' in d) || d.published is bool)
         && d.updatedAt == request.time;
     }
 

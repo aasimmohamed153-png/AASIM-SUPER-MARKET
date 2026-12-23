@@ -24,7 +24,7 @@ import { VideoWalkthroughViewer } from '../components/virtual-store/VideoWalkthr
 import { useStore } from '../context/StoreContext';
 
 export default function VirtualStorePage() {
-  const { language, categories, products } = useStore();
+  const { language, categories, publishedProducts: products } = useStore();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 

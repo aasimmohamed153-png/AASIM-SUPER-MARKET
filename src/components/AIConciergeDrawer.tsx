@@ -22,7 +22,7 @@ const QUICK_PROMPTS_TA = [
 ];
 
 export function AIConciergeDrawer() {
-  const { language, products, conciergeOpen, setConciergeOpen, addToCart } = useStore();
+  const { language, publishedProducts: products, conciergeOpen, setConciergeOpen, addToCart } = useStore();
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'assistant',

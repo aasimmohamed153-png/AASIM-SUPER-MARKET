@@ -32,6 +32,7 @@ export interface Product {
   featured: boolean;
   bestseller: boolean;
   specialOffer: boolean;
+  published?: boolean;
   variants?: ProductVariant[];
   tags?: string[];
 }

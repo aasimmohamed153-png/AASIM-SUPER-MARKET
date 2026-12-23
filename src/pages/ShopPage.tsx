@@ -6,7 +6,7 @@ import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
 
 export function ShopPage() {
-  const { language, products, categories, brands } = useStore();
+  const { language, publishedProducts: products, categories, brands } = useStore();
   const t = useT(language);
   const [params, setParams] = useSearchParams();
 
@@ -101,17 +101,31 @@ export function ShopPage() {
     rec.start();
   };
 
+  const brandOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    brands.forEach((b) => {
+      const name = b.name.trim();
+      if (name) map.set(name.toLowerCase(), name);
+    });
+    products.forEach((p) => {
+      const name = p.brand.trim();
+      if (name) map.set(name.toLowerCase(), name);
+    });
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+  }, [brands, products]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
     let list = products.filter((p) => {
       if (aiMatchedIds !== null) {
         if (!aiMatchedIds.includes(p.id)) return false;
-      } else if (q) {
-        const hay = `${p.name} ${p.nameTa} ${p.brand} ${p.description} ${(p.tags || []).join(' ')}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+      } else if (tokens.length > 0) {
+        const hay = `${p.name} ${p.nameTa} ${p.brand} ${p.description} ${p.categoryId} ${(p.tags || []).join(' ')}`.toLowerCase();
+        if (!tokens.every((tok) => hay.includes(tok))) return false;
       }
       if (selectedCat !== 'all' && p.categoryId !== selectedCat) return false;
-      if (selectedBrand !== 'all' && p.brand !== selectedBrand) return false;
+      if (selectedBrand !== 'all' && p.brand.toLowerCase() !== selectedBrand.toLowerCase()) return false;
       if (onlyOffers && !p.specialOffer) return false;
       if (onlyInStock && p.stock <= 0) return false;
       if (p.price > maxPrice) return false;
@@ -276,9 +290,9 @@ export function ShopPage() {
             className="px-3 py-1.5 bg-white border border-[#D5C7E8] rounded-lg text-xs text-[#1B1426] focus:outline-none focus:border-[#7138B8]"
           >
             <option value="all">{t.allBrands}</option>
-            {brands.map((b) => (
-              <option key={b.id} value={b.name}>
-                {b.name}
+            {brandOptions.map((brandName) => (
+              <option key={brandName} value={brandName}>
+                {brandName}
               </option>
             ))}
           </select>
