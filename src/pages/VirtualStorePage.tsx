@@ -100,7 +100,7 @@ export default function VirtualStorePage() {
               <ArrowLeft className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{language === 'ta' ? 'முகப்பு' : 'Home'}</span>
             </button>
-            <BrandMark className="w-8 h-8 shrink-0 hidden sm:inline-flex" />
+            <BrandMark variant="dark" className="h-8 w-11 sm:h-9 sm:w-12" />
             <div className="min-w-0">
               <p className="font-display text-xs sm:text-sm font-semibold truncate leading-tight">
                 AASIM SUPER MARKET

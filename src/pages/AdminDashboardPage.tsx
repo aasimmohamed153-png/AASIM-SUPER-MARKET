@@ -746,7 +746,7 @@ export function AdminDashboardPage() {
     return (
       <div className="min-h-screen bg-[#F8F6FC] flex items-center justify-center p-6">
         <div className="max-w-md w-full bg-white border border-[#E3D9F0] rounded-2xl p-8 text-center space-y-5 shadow-luxury">
-          <BrandMark className="w-12 h-12 mx-auto" />
+          <BrandMark className="h-14 w-[76px] mx-auto" />
           <h1 className="font-display text-2xl font-semibold text-[#32105F]">Admin Console</h1>
           <p className="text-sm text-[#4F4560] leading-relaxed">
             Restricted to verified store administrator accounts ({ADMIN_EMAIL}).
@@ -817,8 +817,8 @@ export function AdminDashboardPage() {
       {/* Sidebar */}
       <aside className="w-full lg:w-64 bg-[#1D0B38] text-white p-5 flex flex-col justify-between shrink-0">
         <div>
-          <div className="flex items-center gap-2.5 pb-6 border-b border-white/10">
-            <BrandMark className="w-9 h-9" />
+          <div className="flex items-center gap-3 pb-6 border-b border-white/10">
+            <BrandMark variant="dark" className="h-10 w-[54px]" />
             <div>
               <p className="font-display text-sm font-semibold leading-tight">AASIM ADMIN</p>
               <p className="text-[11px] text-[#D8C3F5]">Operations Suite</p>

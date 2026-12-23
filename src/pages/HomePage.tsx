@@ -6,13 +6,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ProductCard } from '../components/ProductCard';
 import { ResilientImage } from '../components/ResilientImage';
 import { useStore } from '../context/StoreContext';
-import { MEDIA, TESTIMONIALS } from '../data/catalog';
+import { MEDIA } from '../data/catalog';
 import { useT } from '../i18n/translations';
 import { db } from '../lib/firebase';
 import { formatINR } from '../lib/format';
 
 export function HomePage() {
-  const { language, products, categories, brands, settings, setConciergeOpen } = useStore();
+  const { language, products, categories, settings, setConciergeOpen } = useStore();
   const t = useT(language);
   const navigate = useNavigate();
 
@@ -323,101 +323,8 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 6. Why Choose Aasim (Pure White Contrast Band) */}
-      <section className="bg-white border-y border-[#E3D9F0]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-16 sm:py-20">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7138B8] mb-2">
-            {language === 'ta' ? 'எங்கள் உறுதி' : 'The Aasim Standard'}
-          </p>
-          <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1D0B38] mb-12">
-            {t.whyTitle}
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-            {t.whyItems.map((item) => (
-              <div key={item.num} className="pt-6 border-t border-[#D5C7E8]">
-                <p className="font-mono text-xs font-semibold text-[#7138B8] mb-3">{item.num}.</p>
-                <h3 className="font-display text-lg font-semibold text-[#1D0B38] mb-2.5">
-                  {item.title}
-                </h3>
-                <p className="text-sm text-[#4F4560] leading-relaxed">{item.body}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 7. Featured Partner Brands & Royal Purple Membership Card */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-16 sm:py-20">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
-          <div className="lg:col-span-7 flex flex-col justify-center">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7138B8] mb-2">
-              {language === 'ta' ? 'பங்குதாரர்கள்' : 'Provenance'}
-            </p>
-            <h2 className="font-display text-2xl font-semibold text-[#1D0B38] mb-6">
-              {language === 'ta' ? 'தேர்ந்தெடுக்கப்பட்ட கூட்டாளர் பிராண்டுகள்' : 'Featured House Brands'}
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
-              {brands.map((brand) => (
-                <Link
-                  key={brand.id}
-                  to={`/shop?brand=${encodeURIComponent(brand.name)}`}
-                  className="py-3.5 border-b border-[#E3D9F0] hover:border-[#7138B8] transition-colors group"
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-display text-base font-semibold text-[#1B1426] group-hover:text-[#32105F]">
-                      {brand.name}
-                    </span>
-                    <span className="text-[11px] font-medium text-[#7138B8]">{brand.origin}</span>
-                  </div>
-                  <p className="text-xs text-[#6D637E] mt-1">{brand.specialty}</p>
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 bg-gradient-to-br from-[#32105F] to-[#1D0B38] text-white rounded-3xl p-8 sm:p-10 flex flex-col justify-between shadow-[0_20px_50px_-24px_rgba(29,11,56,0.45)] border border-[#7138B8]/25">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D8C3F5] mb-3">
-                Aasim Membership
-              </p>
-              <h3 className="font-display text-2xl sm:text-3xl font-semibold leading-tight mb-4">
-                {t.membershipTitle}
-              </h3>
-              <p className="text-sm text-[#EDE5FA] leading-relaxed mb-8">{t.membershipBody}</p>
-            </div>
-            <Link
-              to="/account"
-              className="inline-flex items-center justify-center gap-2 px-5 py-3 bg-white text-[#32105F] text-sm font-semibold rounded-lg hover:bg-[#EEE7F8] transition-colors"
-            >
-              {t.membershipCta}
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* 8. Testimonials & Subtle Lavender Newsletter */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-14 border-t border-[#E3D9F0]">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7138B8] mb-2">
-          {language === 'ta' ? 'கருத்துக்கள்' : 'Verified Households'}
-        </p>
-        <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1D0B38] mb-10">
-          {t.testimonialsTitle}
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
-          {TESTIMONIALS.map((item) => (
-            <blockquote key={item.id} className="bg-white border border-[#E3D9F0] rounded-2xl p-6 sm:p-7 flex flex-col justify-between shadow-luxury">
-              <p className="text-sm text-[#1B1426] leading-relaxed mb-6">“{item.quote}”</p>
-              <footer className="pt-4 border-t border-[#F4EFFB]">
-                <p className="font-display text-sm font-semibold text-[#32105F]">{item.name}</p>
-                <p className="text-xs text-[#6D637E]">
-                  {item.location} · {item.orderNote}
-                </p>
-              </footer>
-            </blockquote>
-          ))}
-        </div>
-
+      {/* 6. Newsletter */}
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-6 pb-8">
         <div className="bg-[#EEE7F8] border border-[#E3D9F0] rounded-3xl p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
           <div className="max-w-lg">
             <h2 className="font-display text-2xl font-semibold text-[#1D0B38] mb-2">

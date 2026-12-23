@@ -163,7 +163,7 @@ export function AccountPage() {
       <div className="max-w-[460px] mx-auto px-4 sm:px-6 py-16">
         <div className="bg-white border border-[#E3D9F0] rounded-3xl p-8 space-y-6 shadow-luxury">
           <div className="text-center space-y-1.5">
-            <BrandMark className="w-12 h-12 mx-auto mb-2" />
+            <BrandMark className="h-14 w-[76px] mx-auto mb-2" />
             <p className="text-xs font-semibold tracking-[0.12em] text-[#7138B8]">AASIM SUPER MARKET</p>
             <h1 className="font-display text-2xl font-semibold text-[#1D0B38]">Customer Account</h1>
             <p className="text-xs text-[#4F4560] mt-1">

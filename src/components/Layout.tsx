@@ -98,11 +98,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {/* Strict 3-zone Top Bar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E3D9F0] shadow-[0_1px_12px_-6px_rgba(29,11,56,0.08)] no-print">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
+        <div className="max-w-[1280px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-6">
           {/* Zone 1: Single-line Brand Wordmark */}
-          <Link to="/" className="flex items-center gap-2.5 whitespace-nowrap shrink-0 group">
-            <BrandMark className="w-9 h-9 shrink-0 transition-transform duration-200 group-hover:scale-[1.03]" />
-            <span className="font-display text-base sm:text-lg font-semibold tracking-tight text-[#32105F]">
+          <Link to="/" className="flex items-center gap-2 sm:gap-3 min-w-0 shrink group">
+            <BrandMark className="h-9 w-12 sm:h-11 sm:w-[60px] transition-transform duration-200 group-hover:scale-[1.03]" />
+            <span className="font-display text-[13px] min-[400px]:text-[15px] sm:text-lg font-bold tracking-tight text-[#32105F] truncate">
               AASIM SUPER MARKET
             </span>
           </Link>
@@ -145,10 +145,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setCartOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#32105F] rounded-lg hover:bg-[#7138B8] transition-colors shadow-[0_6px_18px_-8px_rgba(50,16,95,0.55)] whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label={t.cart}
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 text-xs font-medium text-white bg-[#32105F] rounded-lg hover:bg-[#7138B8] transition-colors shadow-[0_6px_18px_-8px_rgba(50,16,95,0.55)] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <ShoppingBag className="w-3.5 h-3.5" strokeWidth={1.8} />
-              <span>{t.cart}</span>
+              <ShoppingBag className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
+              <span className="hidden min-[430px]:inline">{t.cart}</span>
               <span className="tabular-nums text-[#D8C3F5]">({totals.itemCount})</span>
             </button>
             <button
@@ -164,6 +165,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
         {mobileMenuOpen && (
           <nav className="md:hidden border-t border-[#E3D9F0] bg-white px-4 py-3 flex flex-col gap-1 text-sm font-medium text-[#1B1426] shadow-lg">
+            <div className="flex items-center gap-2.5 pb-2.5 mb-1 border-b border-[#EEE7F8]">
+              <BrandMark className="h-9 w-12" />
+              <div>
+                <p className="font-display text-sm font-bold text-[#32105F] leading-tight">AASIM SUPER MARKET</p>
+                <p className="text-[11px] text-[#6D637E]">Kadayanallur · Fresh Groceries</p>
+              </div>
+            </div>
             <Link to="/shop" onClick={() => setMobileMenuOpen(false)} className="py-2.5 px-2 rounded-lg hover:bg-[#F8F6FC]">{t.navShop}</Link>
             <Link to="/shop?cat=fresh-produce" onClick={() => setMobileMenuOpen(false)} className="py-2.5 px-2 rounded-lg hover:bg-[#F8F6FC]">{t.navProduce}</Link>
             <Link to="/shop?cat=pantry-spices" onClick={() => setMobileMenuOpen(false)} className="py-2.5 px-2 rounded-lg hover:bg-[#F8F6FC]">{t.navPantry}</Link>
@@ -194,9 +202,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <footer className="bg-[#1D0B38] text-[#EDE5FA] border-t border-[#7138B8]/25 mt-20 no-print">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-16 grid grid-cols-1 md:grid-cols-4 gap-10">
           <div className="md:col-span-1 space-y-4">
-            <div className="flex items-center gap-2.5">
-              <BrandMark className="w-9 h-9" />
-              <span className="font-display text-base font-semibold tracking-tight text-white">
+            <div className="flex items-center gap-3">
+              <BrandMark variant="dark" className="h-11 w-[60px]" />
+              <span className="font-display text-base sm:text-lg font-semibold tracking-tight text-white">
                 AASIM SUPER MARKET
               </span>
             </div>
