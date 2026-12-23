@@ -1,8 +1,9 @@
 import { Menu, Search, ShoppingBag, User, X } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useStore } from '../context/StoreContext';
 import { useT } from '../i18n/translations';
+import { formatINR } from '../lib/format';
 import { BrandMark } from './BrandMark';
 import { OfflineIndicator } from './OfflineIndicator';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -21,8 +22,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
   } = useStore();
   const t = useT(language);
   const location = useLocation();
+  const navigate = useNavigate();
   const [bannerOpen, setBannerOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [headerSearch, setHeaderSearch] = useState('');
+
+  const handleHeaderSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = headerSearch.trim();
+    navigate(q ? `/shop?q=${encodeURIComponent(q)}` : '/shop');
+  };
 
   const isAdminRoute = location.pathname.startsWith('/admin');
   const isVirtualStoreRoute = location.pathname.startsWith('/virtual-store');
@@ -40,8 +49,21 @@ export function Layout({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const navLinkClass =
-    'relative py-1 hover:text-[#32105F] transition-colors whitespace-nowrap shrink-0 after:content-[""] after:absolute after:left-0 after:bottom-0 after:h-[1.5px] after:w-full after:scale-x-0 after:bg-[#7138B8] after:origin-left after:transition-transform after:duration-200 hover:after:scale-x-100';
+  const navSearch = new URLSearchParams(location.search);
+  const isNavActive = (path: string, cat?: string, offer?: string) => {
+    if (location.pathname !== path) return false;
+    if (cat) return navSearch.get('cat') === cat;
+    if (offer) return navSearch.get('offer') === offer;
+    if (path === '/shop') return !navSearch.get('cat') && !navSearch.get('offer');
+    return true;
+  };
+
+  const navLinkClass = (active: boolean) =>
+    `relative py-1 transition-colors whitespace-nowrap shrink-0 after:content-[""] after:absolute after:left-0 after:bottom-0 after:h-[2px] after:w-full after:rounded-full after:bg-[#7138B8] after:origin-left after:transition-transform after:duration-200 ${
+      active
+        ? 'text-[#32105F] font-semibold after:scale-x-100'
+        : 'text-[#4F4560] hover:text-[#32105F] after:scale-x-0 hover:after:scale-x-100'
+    }`;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F6FC] text-[#1B1426]">
@@ -96,10 +118,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Strict 3-zone Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E3D9F0] shadow-[0_1px_12px_-6px_rgba(29,11,56,0.08)] no-print">
-        <div className="max-w-[1280px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-6">
-          {/* Zone 1: Single-line Brand Wordmark */}
+      {/* Utility-first Sticky Grocery Header */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E3D9F0] shadow-[0_2px_16px_-8px_rgba(29,11,56,0.1)] no-print">
+        <div className="max-w-[1280px] mx-auto px-3 sm:px-6 h-16 sm:h-[68px] flex items-center justify-between gap-2 sm:gap-4 lg:gap-6">
+          {/* Zone 1: Brand Identity */}
           <Link to="/" className="flex items-center gap-2 sm:gap-3 min-w-0 shrink group">
             <BrandMark className="h-9 w-12 sm:h-11 sm:w-[60px] transition-transform duration-200 group-hover:scale-[1.03]" />
             <span className="font-display text-[13px] min-[400px]:text-[15px] sm:text-lg font-bold tracking-tight text-[#32105F] truncate">
@@ -107,38 +129,68 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
 
-          {/* Zone 2: Clean single-line text nav links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#4F4560]">
-            <Link to="/shop" className={navLinkClass}>
+          {/* Zone 2: Inline Grocery Search (Desktop) */}
+          <form
+            onSubmit={handleHeaderSearch}
+            className="hidden lg:flex items-center gap-2 flex-1 max-w-xs xl:max-w-sm px-3.5 py-2 bg-[#F8F6FC] border border-[#E3D9F0] rounded-full focus-within:bg-white focus-within:border-[#7138B8] focus-within:ring-2 focus-within:ring-[#7138B8]/12 transition-all"
+          >
+            <Search className="w-4 h-4 text-[#7138B8] shrink-0" />
+            <input
+              type="text"
+              value={headerSearch}
+              onChange={(e) => setHeaderSearch(e.target.value)}
+              placeholder={language === 'ta' ? 'பொருட்களை தேடு...' : 'Search groceries...'}
+              aria-label="Search groceries"
+              className="w-full min-w-0 text-xs text-[#1B1426] placeholder:text-[#6D637E] bg-transparent focus:outline-none"
+            />
+            {headerSearch && (
+              <button
+                type="button"
+                onClick={() => setHeaderSearch('')}
+                aria-label="Clear search"
+                className="text-[#6D637E] hover:text-[#1B1426] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </form>
+
+          {/* Zone 3: Primary Nav Links */}
+          <nav className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-medium">
+            <Link to="/shop" className={navLinkClass(isNavActive('/shop'))}>
               {t.navShop}
             </Link>
-            <Link to="/shop?cat=fresh-produce" className={navLinkClass}>
+            <Link to="/shop?cat=fresh-produce" className={navLinkClass(isNavActive('/shop', 'fresh-produce'))}>
               {t.navProduce}
             </Link>
-            <Link to="/shop?cat=pantry-spices" className={navLinkClass}>
+            <Link to="/shop?cat=pantry-spices" className={navLinkClass(isNavActive('/shop', 'pantry-spices'))}>
               {t.navPantry}
             </Link>
-            <Link to="/shop?offer=1" className={navLinkClass}>
+            <Link to="/shop?offer=1" className={navLinkClass(isNavActive('/shop', undefined, '1'))}>
               {t.navOffers}
             </Link>
-            <Link to="/admin" className={navLinkClass}>
+            <Link to="/admin" className={navLinkClass(location.pathname.startsWith('/admin'))}>
               {isAdmin ? t.navAdmin : t.navAdmin}
             </Link>
           </nav>
 
-          {/* Zone 3: Quick utility icons + primary Cart button */}
+          {/* Zone 4: Quick utility icons + live Cart button */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <Link
               to="/shop"
               aria-label="Search catalog"
-              className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-lg text-[#4F4560] hover:text-[#32105F] hover:bg-[#EEE7F8] transition-colors"
+              className="hidden sm:inline-flex lg:hidden items-center justify-center w-9 h-9 rounded-full text-[#4F4560] hover:text-[#32105F] hover:bg-[#EEE7F8] transition-colors"
             >
               <Search className="w-4 h-4" strokeWidth={1.8} />
             </Link>
             <Link
               to="/account"
               aria-label={t.navAccount}
-              className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-lg text-[#4F4560] hover:text-[#32105F] hover:bg-[#EEE7F8] transition-colors"
+              className={`hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors ${
+                location.pathname.startsWith('/account')
+                  ? 'bg-[#EEE7F8] text-[#32105F]'
+                  : 'text-[#4F4560] hover:text-[#32105F] hover:bg-[#EEE7F8]'
+              }`}
             >
               <User className="w-4 h-4" strokeWidth={1.8} />
             </Link>
@@ -146,17 +198,24 @@ export function Layout({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setCartOpen(true)}
               aria-label={t.cart}
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 text-xs font-medium text-white bg-[#32105F] rounded-lg hover:bg-[#7138B8] transition-colors shadow-[0_6px_18px_-8px_rgba(50,16,95,0.55)] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 text-xs font-semibold text-white bg-[#32105F] rounded-full hover:bg-[#7138B8] active:scale-[0.98] transition-all shadow-[0_6px_18px_-8px_rgba(50,16,95,0.55)] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <ShoppingBag className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
-              <span className="hidden min-[430px]:inline">{t.cart}</span>
+              <ShoppingBag className="w-3.5 h-3.5 shrink-0" strokeWidth={1.9} />
+              <span className="hidden min-[430px]:inline">
+                {totals.itemCount > 0 ? (
+                  <span className="hidden xl:inline tabular-nums">{formatINR(totals.subtotal)}</span>
+                ) : (
+                  t.cart
+                )}
+                <span className={totals.itemCount > 0 ? 'xl:hidden' : 'hidden'}>{t.cart}</span>
+              </span>
               <span className="tabular-nums text-[#D8C3F5]">({totals.itemCount})</span>
             </button>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Toggle menu"
-              className="md:hidden p-2 rounded-lg text-[#32105F] hover:bg-[#EEE7F8] transition-colors cursor-pointer"
+              className="md:hidden p-2 rounded-full text-[#32105F] hover:bg-[#EEE7F8] transition-colors cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>

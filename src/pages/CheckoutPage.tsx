@@ -463,9 +463,9 @@ export function CheckoutPage() {
                     setPaymentMethod(m.id);
                     setGatewayNotice(null);
                   }}
-                  className={`p-4 text-left rounded-xl border transition-colors cursor-pointer ${
+                  className={`p-4 text-left rounded-xl border transition-all cursor-pointer ${
                     paymentMethod === m.id
-                      ? 'border-[#7138B8] bg-[#EEE7F8]'
+                      ? 'border-[#7138B8] ring-1 ring-[#7138B8] bg-[#EEE7F8]'
                       : 'border-[#E3D9F0] bg-white hover:border-[#7138B8]'
                   }`}
                 >

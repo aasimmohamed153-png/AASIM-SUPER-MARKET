@@ -56,32 +56,29 @@ export function HomePage() {
 
   return (
     <div className="bg-[#F8F6FC]">
-      {/* 1. Luxury Hero Split: Refined Typography + Integrated Search + Bespoke Photography */}
+      {/* 1. Luxury Hero Split: Monumental ASM Wordmark + Integrated Search + Bespoke Photography */}
       <section className="relative overflow-hidden bg-gradient-to-b from-white via-[#F8F6FC] to-[#F8F6FC] border-b border-[#E3D9F0]/60">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-10 pb-16 lg:pt-14 lg:pb-20">
+        <div className="pointer-events-none absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full bg-[#EEE7F8]/70 blur-3xl" aria-hidden="true" />
+        <div className="relative max-w-[1280px] mx-auto px-4 sm:px-6 pt-10 pb-16 lg:pt-14 lg:pb-20">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45 }}
-              className="lg:col-span-6 flex flex-col justify-center lg:pr-4"
+              className="lg:col-span-6 flex flex-col items-center text-center justify-center min-w-0"
             >
-              <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[#7138B8] mb-4">
-                {t.heroKicker}
-              </p>
-              <h1 className="font-display text-[clamp(2.35rem,4.3vw,3.8rem)] font-semibold text-[#1D0B38] leading-[1.06] tracking-[-0.025em] mb-5">
-                {t.heroTitle}
-              </h1>
-              <p className="text-base text-[#4F4560] leading-relaxed max-w-xl mb-7">
-                {t.heroSubtitle}
-              </p>
+              <div className="w-full flex items-center justify-center mb-7 sm:mb-8">
+                <h1 className="font-display font-extrabold text-[#32105F] whitespace-nowrap leading-[0.88] tracking-[-0.03em] text-[clamp(4.75rem,18vw,9.25rem)] lg:text-[clamp(6.75rem,10.5vw,10.25rem)] drop-shadow-[0_12px_28px_rgba(50,16,95,0.14)]">
+                  ASM
+                </h1>
+              </div>
 
               {/* Modern Integrated Storefront Search */}
               <form
                 onSubmit={handleHeroSearch}
-                className="flex items-center gap-2 p-1.5 bg-white border border-[#D5C7E8] rounded-xl shadow-luxury mb-6 max-w-lg focus-within:border-[#7138B8] transition-colors"
+                className="flex items-center gap-2 p-1.5 pl-4 bg-white border border-[#D5C7E8] rounded-full shadow-luxury mb-6 w-full max-w-lg focus-within:border-[#7138B8] focus-within:shadow-[0_10px_28px_-12px_rgba(113,56,184,0.3)] transition-all"
               >
-                <Search className="w-4 h-4 text-[#7138B8] ml-3 shrink-0" />
+                <Search className="w-4 h-4 text-[#7138B8] shrink-0" />
                 <input
                   type="text"
                   value={heroSearch}
@@ -91,16 +88,16 @@ export function HomePage() {
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#32105F] text-white text-xs font-medium rounded-lg hover:bg-[#7138B8] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="px-5 py-2.5 bg-[#32105F] text-white text-xs font-semibold rounded-full hover:bg-[#7138B8] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {language === 'ta' ? 'தேடுக' : 'Search'}
                 </button>
               </form>
 
-              <div className="flex flex-wrap items-center gap-3 mb-9">
+              <div className="flex flex-wrap items-center justify-center gap-3 mb-5">
                 <Link
                   to="/shop"
-                  className="inline-flex items-center gap-2 px-6 py-3 bg-[#32105F] text-white text-sm font-medium rounded-lg hover:bg-[#7138B8] transition-colors shadow-[0_8px_22px_-10px_rgba(50,16,95,0.6)] whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-6 py-3 bg-[#32105F] text-white text-sm font-semibold rounded-xl hover:bg-[#7138B8] active:scale-[0.98] transition-all shadow-[0_10px_24px_-10px_rgba(50,16,95,0.58)] whitespace-nowrap"
                 >
                   {t.shopCollection}
                   <ArrowRight className="w-4 h-4" />
@@ -108,28 +105,31 @@ export function HomePage() {
                 <button
                   type="button"
                   onClick={() => setConciergeOpen(true)}
-                  className="inline-flex items-center gap-2 px-5 py-3 bg-white border border-[#D5C7E8] text-[#32105F] text-sm font-medium rounded-lg hover:border-[#7138B8] hover:bg-[#F4EFFB] transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-3 bg-white border border-[#D5C7E8] text-[#32105F] text-sm font-medium rounded-xl hover:border-[#7138B8] hover:bg-[#F4EFFB] active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer"
                 >
                   <MessageSquare className="w-4 h-4 text-[#7138B8]" />
                   {t.askConcierge}
                 </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 mb-8 text-xs font-medium text-[#4F4560]">
                 <Link
                   to="/virtual-store"
-                  className="inline-flex items-center gap-2 px-5 py-3 bg-[#EEE7F8] border border-[#D5C7E8] text-[#32105F] text-sm font-medium rounded-lg hover:bg-[#E3D9F0] transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 text-[#32105F] hover:text-[#7138B8] transition-colors whitespace-nowrap"
                 >
-                  <DoorOpen className="w-4 h-4 text-[#7138B8]" />
+                  <DoorOpen className="w-3.5 h-3.5 text-[#7138B8]" />
                   {language === 'ta' ? '3D மெய்நிகர் கடை' : '3D Virtual Store'}
                 </Link>
                 <Link
                   to="/virtual-store?mode=video"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-[#4F4560] hover:text-[#32105F] text-xs font-medium rounded-lg transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 hover:text-[#32105F] transition-colors whitespace-nowrap"
                 >
                   <Play className="w-3.5 h-3.5 text-[#7138B8]" />
-                  {language === 'ta' ? 'கடை காணொளி' : 'Store Video'}
+                  {language === 'ta' ? 'கடை காணொளி' : 'Watch Store Video'}
                 </Link>
               </div>
 
-              <div className="pt-6 border-t border-[#E3D9F0] grid grid-cols-3 gap-4 max-w-lg">
+              <div className="pt-6 border-t border-[#E3D9F0] grid grid-cols-3 gap-4 w-full max-w-lg">
                 <div>
                   <p className="font-display text-xl font-semibold text-[#1D0B38] tabular-nums">
                     {formatINR(settings.freeDeliveryThreshold)}
@@ -187,70 +187,77 @@ export function HomePage() {
       </section>
 
       {/* 2. Shop by Category */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-16">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 lg:py-16">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7138B8] mb-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7138B8] mb-1.5">
               {language === 'ta' ? 'பிரிவுகள்' : 'Departments'}
             </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1D0B38] mb-1.5">
+            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1D0B38] mb-1">
               {t.categoriesTitle}
             </h2>
             <p className="text-sm text-[#4F4560]">{t.categoriesSub}</p>
           </div>
           <Link
             to="/shop"
-            className="text-sm font-medium text-[#32105F] hover:text-[#7138B8] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E3D9F0] text-xs font-semibold text-[#32105F] hover:border-[#7138B8] hover:bg-[#F4EFFB] transition-all whitespace-nowrap self-start sm:self-auto"
           >
-            {t.viewAll} <ArrowRight className="w-4 h-4" />
+            {t.viewAll} <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {categories.map((cat) => (
-            <Link
-              key={cat.id}
-              to={`/shop?cat=${cat.id}`}
-              className="group relative aspect-[4/3] rounded-2xl overflow-hidden bg-[#1D0B38] border border-[#E3D9F0] shadow-luxury hover:shadow-luxury-hover transition-shadow block"
-            >
-              <ResilientImage
-                src={cat.imageUrl}
-                alt={cat.name}
-                fallbackLabel={cat.name}
-                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#1D0B38]/90 via-[#1D0B38]/30 to-transparent" />
-              <div className="absolute bottom-0 left-0 right-0 p-6 text-white">
-                <h3 className="font-display text-lg font-semibold leading-snug flex items-center justify-between gap-2">
-                  <span>{language === 'ta' ? cat.nameTa : cat.name}</span>
-                  <ArrowRight className="w-4 h-4 text-[#D8C3F5] opacity-80 group-hover:translate-x-1 transition-transform" />
-                </h3>
-                <p className="text-xs text-[#EDE5FA] mt-1 line-clamp-1">
-                  {language === 'ta' ? cat.descriptionTa : cat.description}
-                </p>
-              </div>
-            </Link>
-          ))}
+        <div className="grid grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-4 lg:gap-5">
+          {categories.map((cat) => {
+            const count = products.filter((p) => p.categoryId === cat.id).length;
+            return (
+              <Link
+                key={cat.id}
+                to={`/shop?cat=${encodeURIComponent(cat.id)}`}
+                className="group min-w-0 flex flex-col h-full bg-white border border-[#E3D9F0] rounded-2xl overflow-hidden shadow-luxury transition-all duration-200 hover:-translate-y-1 hover:border-[#CBBCE6] hover:shadow-luxury-hover"
+              >
+                <div className="p-1.5 sm:p-2.5 pb-0">
+                  <div className="relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#F8F6FC]">
+                    <ResilientImage
+                      src={cat.imageUrl}
+                      alt={language === 'ta' ? cat.nameTa : cat.name}
+                      fallbackLabel={cat.name}
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                  </div>
+                </div>
+                <div className="flex-1 flex flex-col items-center justify-center px-1.5 py-2.5 sm:px-3 sm:py-3.5 text-center gap-0.5">
+                  <h3 className="font-display text-[11px] sm:text-[13px] lg:text-sm font-semibold text-[#1D0B38] leading-snug group-hover:text-[#7138B8] transition-colors line-clamp-2">
+                    {language === 'ta' ? cat.nameTa : cat.name}
+                  </h3>
+                  {count > 0 && (
+                    <span className="text-[10px] sm:text-[11px] font-medium text-[#6D637E] tabular-nums">
+                      {count} {language === 'ta' ? 'பொருட்கள்' : count === 1 ? 'item' : 'items'}
+                    </span>
+                  )}
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </section>
 
       {/* 3. Best-Selling Products */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-16 border-t border-[#E3D9F0]">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 lg:py-16 border-t border-[#E3D9F0]">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7138B8] mb-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7138B8] mb-1.5">
               {language === 'ta' ? 'வாடிக்கையாளர் விருப்பம்' : 'Most Loved'}
             </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1D0B38] mb-1.5">
+            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1D0B38] mb-1">
               {t.bestsellersTitle}
             </h2>
             <p className="text-sm text-[#4F4560]">{t.bestsellersSub}</p>
           </div>
           <Link
             to="/shop"
-            className="text-sm font-medium text-[#32105F] hover:text-[#7138B8] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E3D9F0] text-xs font-semibold text-[#32105F] hover:border-[#7138B8] hover:bg-[#F4EFFB] transition-all whitespace-nowrap self-start sm:self-auto"
           >
-            {t.viewAll} <ArrowRight className="w-4 h-4" />
+            {t.viewAll} <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
@@ -261,58 +268,84 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 4. Full-Bleed Editorial Reserve Banner */}
+      {/* 4. Dual Bento Editorial Promotional Showcase */}
       <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8">
-        <div className="relative rounded-3xl overflow-hidden bg-[#1D0B38] border border-[#32105F]/20 shadow-[0_24px_60px_-24px_rgba(29,11,56,0.4)] min-h-[360px] flex items-end">
-          <img
-            src={MEDIA.promoReserve}
-            alt="Aasim Reserve seasonal saffron and wood-pressed oil collection"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#1D0B38]/95 via-[#32105F]/75 to-transparent" />
-          <div className="relative max-w-xl p-8 sm:p-12 text-white">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D8C3F5] mb-3">
-              {language === 'ta' ? 'ஆசிம் ரிசர்வ் தொகுப்பு' : 'Aasim Reserve Collection'}
-            </p>
-            <h2 className="font-display text-2xl sm:text-4xl font-semibold leading-tight mb-4">
-              {language === 'ta'
-                ? 'விழாக்கால சமையலுக்கு சிறந்த நறுமணங்கள்.'
-                : 'Single-origin spices & wood-pressed oils.'}
-            </h2>
-            <p className="text-sm text-[#EDE5FA] leading-relaxed mb-7">
-              {language === 'ta'
-                ? 'குறைந்த அளவு சேகரிக்கப்பட்ட காஷ்மீர் குங்குமப்பூ மற்றும் குளிர் அழுத்த ஆலிவ் எண்ணெய். குறியீடு FRESH15 பயன்படுத்தி 15% சேமிக்கவும்.'
-                : 'Small-batch Pampore saffron, Idukki bold cardamom, and Madurai wood-pressed oils. Use code FRESH15 for 15% off baskets above ₹999.'}
-            </p>
-            <Link
-              to="/shop?offer=1"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-white text-[#32105F] text-sm font-semibold rounded-lg hover:bg-[#EEE7F8] transition-colors"
-            >
-              {t.offersTitle}
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-stretch">
+          <div className="lg:col-span-7 relative rounded-3xl overflow-hidden bg-[#1D0B38] border border-[#32105F]/20 shadow-[0_24px_60px_-24px_rgba(29,11,56,0.38)] min-h-[320px] flex items-end group">
+            <img
+              src={MEDIA.promoReserve}
+              alt="Aasim Reserve seasonal saffron and wood-pressed oil collection"
+              referrerPolicy="no-referrer"
+              className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#1D0B38]/95 via-[#32105F]/75 to-transparent" />
+            <div className="relative max-w-lg p-7 sm:p-10 text-white">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D8C3F5] mb-2.5">
+                {language === 'ta' ? 'ஆசிம் ரிசர்வ் தொகுப்பு' : 'Aasim Reserve Collection'}
+              </p>
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold leading-tight mb-3">
+                {language === 'ta'
+                  ? 'விழாக்கால சமையலுக்கு சிறந்த நறுமணங்கள்.'
+                  : 'Single-origin spices & wood-pressed oils.'}
+              </h2>
+              <p className="text-sm text-[#EDE5FA] leading-relaxed mb-6">
+                {language === 'ta'
+                  ? 'குறியீடு FRESH15 பயன்படுத்தி ₹999க்கு மேல் ஆர்டர்களில் 15% சேமிக்கவும்.'
+                  : 'Small-batch Pampore saffron, Idukki cardamom, and Madurai wood-pressed oils. Code FRESH15 saves 15% above ₹999.'}
+              </p>
+              <Link
+                to="/shop?offer=1"
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-[#32105F] text-sm font-semibold rounded-xl hover:bg-[#EEE7F8] active:scale-[0.98] transition-all"
+              >
+                {t.offersTitle}
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
           </div>
+
+          <Link
+            to="/shop?cat=fresh-produce"
+            className="lg:col-span-5 relative rounded-3xl overflow-hidden bg-[#1D0B38] border border-[#E3D9F0] shadow-[0_20px_50px_-24px_rgba(29,11,56,0.3)] min-h-[260px] flex items-end group"
+          >
+            <ResilientImage
+              src={MEDIA.produce}
+              alt={language === 'ta' ? 'புதிய காய்கறி & பழங்கள்' : 'Fresh daily produce'}
+              className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#1D0B38]/92 via-[#1D0B38]/40 to-transparent" />
+            <div className="relative p-7 sm:p-9 text-white w-full">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#D8C3F5] mb-2">
+                {language === 'ta' ? 'தினசரி அறுவடை' : 'Daily Market'}
+              </p>
+              <h3 className="font-display text-2xl font-semibold leading-tight mb-2">
+                {language === 'ta' ? 'புதிய காய்கறி & பழங்கள்' : 'Fresh Produce & Greens'}
+              </h3>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#EDE5FA] group-hover:text-white transition-colors">
+                {language === 'ta' ? 'இப்போது பார்க்க' : 'Explore department'}
+                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
+              </span>
+            </div>
+          </Link>
         </div>
       </section>
 
       {/* 5. Special Offers Grid */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-16">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-12 lg:py-16">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7138B8] mb-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7138B8] mb-1.5">
               {language === 'ta' ? 'சலுகைகள்' : 'Seasonal Savings'}
             </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1D0B38] mb-1.5">
+            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1D0B38] mb-1">
               {t.offersTitle}
             </h2>
             <p className="text-sm text-[#4F4560]">{t.offersSub}</p>
           </div>
           <Link
             to="/shop?offer=1"
-            className="text-sm font-medium text-[#32105F] hover:text-[#7138B8] transition-colors inline-flex items-center gap-1 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-[#E3D9F0] text-xs font-semibold text-[#32105F] hover:border-[#7138B8] hover:bg-[#F4EFFB] transition-all whitespace-nowrap self-start sm:self-auto"
           >
-            {t.viewAll} <ArrowRight className="w-4 h-4" />
+            {t.viewAll} <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
@@ -341,12 +374,12 @@ export function HomePage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={t.newsletterPlaceholder}
-                className="flex-1 px-4 py-3 text-sm bg-white border border-[#D5C7E8] rounded-lg text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8]"
+                className="flex-1 px-4 py-3 text-sm bg-white border border-[#D5C7E8] rounded-xl text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8] focus:ring-2 focus:ring-[#7138B8]/15 transition-all"
               />
               <button
                 type="submit"
                 disabled={subStatus === 'saving'}
-                className="px-6 py-3 bg-[#32105F] text-white text-sm font-medium rounded-lg hover:bg-[#7138B8] transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+                className="px-6 py-3 bg-[#32105F] text-white text-sm font-semibold rounded-xl hover:bg-[#7138B8] active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
                 {subStatus === 'saving' ? 'Saving...' : t.newsletterBtn}
               </button>

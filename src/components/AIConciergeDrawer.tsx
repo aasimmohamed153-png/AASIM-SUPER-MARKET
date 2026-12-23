@@ -116,8 +116,8 @@ export function AIConciergeDrawer() {
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="AI Shopping Concierge">
-      <div className="fixed inset-0 bg-[#1D0B38]/45 backdrop-blur-[2px]" onClick={() => setConciergeOpen(false)} />
-      <aside className="relative w-full max-w-md bg-[#F8F6FC] border-l border-[#E3D9F0] h-full flex flex-col shadow-2xl">
+      <div className="fixed inset-0 bg-[#1D0B38]/45 backdrop-blur-[2px] animate-fade-in" onClick={() => setConciergeOpen(false)} />
+      <aside className="relative w-full max-w-md bg-[#F8F6FC] border-l border-[#E3D9F0] h-full flex flex-col shadow-2xl animate-drawer-in">
         <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-[#1D0B38] to-[#32105F] text-white">
           <div className="flex items-center gap-2.5">
             <MessageSquare className="w-5 h-5 text-[#D8C3F5]" strokeWidth={1.75} />
@@ -177,7 +177,7 @@ export function AIConciergeDrawer() {
                           type="button"
                           onClick={() => addToCart(p)}
                           disabled={p.stock === 0}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium bg-[#32105F] text-white rounded-md hover:bg-[#7138B8] transition-colors shrink-0 cursor-pointer disabled:opacity-40"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium bg-[#32105F] text-white rounded-lg hover:bg-[#7138B8] transition-all active:scale-95 shrink-0 cursor-pointer disabled:opacity-40"
                         >
                           <Plus className="w-3 h-3" /> Add
                         </button>
@@ -218,13 +218,13 @@ export function AIConciergeDrawer() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={language === 'ta' ? 'சமையல் அல்லது பொருளை கேளுங்கள்...' : 'Ask for a recipe or ingredient...'}
-              className="flex-1 px-3 py-2 text-sm bg-[#F8F6FC] border border-[#D5C7E8] rounded-lg text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8]"
+              className="flex-1 px-3.5 py-2.5 text-sm bg-[#F8F6FC] border border-[#D5C7E8] rounded-xl text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8] focus:ring-2 focus:ring-[#7138B8]/15 focus:bg-white transition-all"
             />
             <button
               type="button"
               onClick={handleVoice}
               aria-label="Voice input"
-              className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+              className={`p-2.5 rounded-xl border transition-all active:scale-95 cursor-pointer ${
                 listening
                   ? 'bg-[#7138B8] border-[#7138B8] text-white'
                   : 'border-[#D5C7E8] text-[#32105F] hover:bg-[#EEE7F8]'
@@ -236,7 +236,7 @@ export function AIConciergeDrawer() {
               type="submit"
               disabled={loading || !input.trim()}
               aria-label="Send message"
-              className="p-2 rounded-lg bg-[#32105F] text-white hover:bg-[#7138B8] transition-colors disabled:opacity-40 cursor-pointer"
+              className="p-2.5 rounded-xl bg-[#32105F] text-white hover:bg-[#7138B8] transition-all active:scale-95 disabled:opacity-40 cursor-pointer"
             >
               <Send className="w-4 h-4" />
             </button>

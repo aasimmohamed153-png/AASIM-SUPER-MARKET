@@ -157,7 +157,7 @@ export function ShopPage() {
       <div className="bg-white border border-[#E3D9F0] rounded-2xl p-4 mb-6 space-y-3 shadow-luxury">
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[#7138B8] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#7138B8] absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={query}
@@ -174,7 +174,7 @@ export function ShopPage() {
                 }
               }}
               placeholder={t.searchPlaceholder}
-              className="w-full pl-10 pr-10 py-2.5 text-sm bg-[#F8F6FC] border border-[#D5C7E8] rounded-lg text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8]"
+              className="w-full pl-11 pr-10 py-2.5 text-sm bg-[#F8F6FC] border border-[#D5C7E8] rounded-xl text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8] focus:ring-2 focus:ring-[#7138B8]/15 focus:bg-white transition-all"
             />
             {query && (
               <button
@@ -196,7 +196,7 @@ export function ShopPage() {
               type="button"
               onClick={handleVoiceSearch}
               aria-label={t.voiceSearch}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium rounded-xl border transition-all active:scale-[0.97] cursor-pointer ${
                 listening
                   ? 'bg-[#7138B8] border-[#7138B8] text-white'
                   : 'border-[#D5C7E8] text-[#32105F] hover:bg-[#EEE7F8]'
@@ -209,7 +209,7 @@ export function ShopPage() {
               type="button"
               onClick={handleAiSearch}
               disabled={aiLoading || !query.trim()}
-              className="px-4 py-2.5 text-xs font-medium bg-[#32105F] text-white rounded-lg hover:bg-[#7138B8] transition-colors disabled:opacity-40 whitespace-nowrap cursor-pointer"
+              className="px-4 py-2.5 text-xs font-medium bg-[#32105F] text-white rounded-xl hover:bg-[#7138B8] transition-all active:scale-[0.97] disabled:opacity-40 whitespace-nowrap cursor-pointer"
             >
               {aiLoading ? 'Searching...' : t.aiSearchBtn}
             </button>
@@ -239,10 +239,10 @@ export function ShopPage() {
         <button
           type="button"
           onClick={() => handleCategoryChange('all')}
-          className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+          className={`px-4 py-2 text-xs font-medium rounded-full transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
             selectedCat === 'all'
               ? 'bg-[#32105F] text-white shadow-sm'
-              : 'bg-white border border-[#E3D9F0] text-[#4F4560] hover:border-[#D5C7E8] hover:text-[#32105F]'
+              : 'bg-white border border-[#E3D9F0] text-[#4F4560] hover:border-[#7138B8]/50 hover:text-[#32105F]'
           }`}
         >
           {t.allCategories}
@@ -252,10 +252,10 @@ export function ShopPage() {
             key={cat.id}
             type="button"
             onClick={() => handleCategoryChange(cat.id)}
-            className={`px-4 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-4 py-2 text-xs font-medium rounded-full transition-all active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer ${
               selectedCat === cat.id
                 ? 'bg-[#32105F] text-white shadow-sm'
-                : 'bg-white border border-[#E3D9F0] text-[#4F4560] hover:border-[#D5C7E8] hover:text-[#32105F]'
+                : 'bg-white border border-[#E3D9F0] text-[#4F4560] hover:border-[#7138B8]/50 hover:text-[#32105F]'
             }`}
           >
             {language === 'ta' ? cat.nameTa : cat.name}
@@ -342,16 +342,19 @@ export function ShopPage() {
       {/* Product Grid */}
       {filtered.length === 0 ? (
         <div className="bg-white border border-[#E3D9F0] rounded-2xl p-12 text-center shadow-luxury">
+          <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-[#EEE7F8] flex items-center justify-center">
+            <Search className="w-6 h-6 text-[#7138B8]" strokeWidth={1.6} />
+          </div>
           <p className="font-display text-lg font-semibold text-[#1D0B38] mb-2">
             No matching provisions found
           </p>
-          <p className="text-sm text-[#4F4560] mb-5">
+          <p className="text-sm text-[#4F4560] mb-5 max-w-md mx-auto">
             Try widening your price range, switching categories, or using AI Search for dish ideas.
           </p>
           <button
             type="button"
             onClick={clearAll}
-            className="px-5 py-2.5 bg-[#32105F] text-white text-sm font-medium rounded-lg hover:bg-[#7138B8] transition-colors cursor-pointer"
+            className="px-5 py-2.5 bg-[#32105F] text-white text-sm font-medium rounded-xl hover:bg-[#7138B8] transition-all active:scale-[0.97] cursor-pointer"
           >
             Show All Products
           </button>

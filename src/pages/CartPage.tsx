@@ -31,18 +31,22 @@ export function CartPage() {
 
   if (cart.length === 0) {
     return (
-      <div className="max-w-[900px] mx-auto px-4 sm:px-6 py-24 text-center">
-        <ShoppingBag className="w-12 h-12 text-[#7138B8] mx-auto mb-4" strokeWidth={1.3} />
-        <h1 className="font-display text-3xl font-semibold text-[#1D0B38] mb-3">{t.emptyBag}</h1>
-        <p className="text-sm text-[#4F4560] mb-8">
-          Explore our farm-fresh produce, heirloom grains, and artisanal dairy to fill your bag.
-        </p>
-        <Link
-          to="/shop"
-          className="inline-flex items-center px-6 py-3 bg-[#32105F] text-white text-sm font-medium rounded-lg hover:bg-[#7138B8] transition-colors"
-        >
-          {t.continueShopping}
-        </Link>
+      <div className="max-w-[560px] mx-auto px-4 sm:px-6 py-20">
+        <div className="bg-white border border-[#E3D9F0] rounded-3xl p-10 sm:p-12 text-center shadow-luxury">
+          <div className="w-16 h-16 rounded-2xl bg-[#EEE7F8] flex items-center justify-center mx-auto mb-5">
+            <ShoppingBag className="w-8 h-8 text-[#7138B8]" strokeWidth={1.5} />
+          </div>
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#1D0B38] mb-2.5">{t.emptyBag}</h1>
+          <p className="text-sm text-[#4F4560] mb-8 max-w-sm mx-auto leading-relaxed">
+            Explore our fresh produce, heirloom grains, and artisanal dairy to fill your bag.
+          </p>
+          <Link
+            to="/shop"
+            className="inline-flex items-center px-6 py-3 bg-[#32105F] text-white text-sm font-semibold rounded-xl hover:bg-[#7138B8] transition-colors shadow-[0_8px_22px_-10px_rgba(50,16,95,0.5)]"
+          >
+            {t.continueShopping}
+          </Link>
+        </div>
       </div>
     );
   }
@@ -52,13 +56,25 @@ export function CartPage() {
       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#7138B8] mb-2">
         Your Bag
       </p>
-      <h1 className="font-display text-3xl font-semibold text-[#1D0B38] mb-2">Shopping Bag</h1>
-      <p className="text-sm text-[#4F4560] mb-8">
-        {totals.itemCount} items ·{' '}
-        {totals.remainingForFreeDelivery > 0
-          ? `Add ${formatINR(totals.remainingForFreeDelivery)} more for free delivery`
-          : 'Free express delivery unlocked'}
-      </p>
+      <h1 className="font-display text-3xl font-semibold text-[#1D0B38] mb-4">Shopping Bag</h1>
+      <div className="mb-8 bg-white border border-[#E3D9F0] rounded-2xl p-4 sm:px-5 max-w-xl shadow-luxury">
+        <div className="flex items-center justify-between gap-3 text-xs font-medium text-[#32105F] mb-2">
+          <span>
+            {totals.remainingForFreeDelivery > 0
+              ? `Add ${formatINR(totals.remainingForFreeDelivery)} more for free express delivery`
+              : 'Free express delivery unlocked'}
+          </span>
+          <span className="tabular-nums text-[#6D637E]">{totals.itemCount} items</span>
+        </div>
+        <div className="w-full h-1.5 bg-[#EEE7F8] rounded-full overflow-hidden">
+          <div
+            className="h-full bg-[#7138B8] rounded-full transition-all duration-300"
+            style={{
+              width: `${Math.min(100, (totals.subtotal / Math.max(1, settings.freeDeliveryThreshold)) * 100)}%`,
+            }}
+          />
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-8 bg-white border border-[#E3D9F0] rounded-2xl divide-y divide-[#E3D9F0] shadow-luxury overflow-hidden">
@@ -82,7 +98,7 @@ export function CartPage() {
                 </p>
               </div>
               <div className="flex flex-col items-end gap-3 shrink-0">
-                <div className="inline-flex items-center border border-[#D5C7E8] rounded-lg overflow-hidden">
+                <div className="inline-flex items-center border border-[#D5C7E8] rounded-xl overflow-hidden bg-[#F8F6FC]">
                   <button
                     type="button"
                     onClick={() => updateCartQty(item.key, -1)}
@@ -119,7 +135,7 @@ export function CartPage() {
         </div>
 
         <div className="lg:col-span-4 space-y-5">
-          <div className="bg-white border border-[#E3D9F0] rounded-2xl p-6 space-y-5 shadow-luxury">
+          <div className="bg-white border border-[#E3D9F0] rounded-2xl p-6 space-y-5 shadow-luxury lg:sticky lg:top-24">
             <h2 className="font-display text-lg font-semibold text-[#1D0B38]">Order Summary</h2>
             <form onSubmit={handleCoupon} className="flex gap-2">
               <input
@@ -127,18 +143,18 @@ export function CartPage() {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder={t.couponPlaceholder}
-                className="flex-1 px-3 py-2 text-xs bg-[#F8F6FC] border border-[#D5C7E8] rounded-lg text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8]"
+                className="flex-1 px-3.5 py-2 text-xs bg-[#F8F6FC] border border-[#D5C7E8] rounded-xl text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8] focus:bg-white transition-all"
               />
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-medium bg-[#1D0B38] text-white rounded-lg hover:bg-[#32105F] transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold bg-[#1D0B38] text-white rounded-xl hover:bg-[#32105F] active:scale-[0.98] transition-all cursor-pointer"
               >
                 {t.applyCoupon}
               </button>
             </form>
             {couponError && <p className="text-xs text-[#B91C1C]">{couponError}</p>}
             {appliedCoupon && (
-              <div className="flex justify-between text-xs bg-[#EEE7F8] text-[#32105F] px-3 py-2 rounded-lg">
+              <div className="flex justify-between text-xs bg-[#EEE7F8] text-[#32105F] px-3.5 py-2 rounded-xl">
                 <span>{appliedCoupon.code} applied</span>
                 <button type="button" onClick={removeCoupon} className="underline font-medium cursor-pointer">
                   Remove
@@ -181,7 +197,7 @@ export function CartPage() {
 
             <Link
               to="/checkout"
-              className="block w-full text-center py-3 bg-[#32105F] text-white text-sm font-medium rounded-lg hover:bg-[#7138B8] transition-colors shadow-[0_8px_22px_-10px_rgba(50,16,95,0.55)]"
+              className="block w-full text-center py-3 bg-[#32105F] text-white text-sm font-semibold rounded-xl hover:bg-[#7138B8] active:scale-[0.98] transition-all shadow-[0_8px_22px_-10px_rgba(50,16,95,0.55)]"
             >
               {t.checkout}
             </Link>

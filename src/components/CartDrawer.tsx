@@ -39,10 +39,10 @@ export function CartDrawer() {
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Shopping Bag">
       <div
-        className="fixed inset-0 bg-[#1D0B38]/45 backdrop-blur-[2px]"
+        className="fixed inset-0 bg-[#1D0B38]/45 backdrop-blur-[2px] animate-fade-in"
         onClick={() => setCartOpen(false)}
       />
-      <aside className="relative w-full max-w-md bg-[#F8F6FC] border-l border-[#E3D9F0] h-full flex flex-col shadow-2xl">
+      <aside className="relative w-full max-w-md bg-[#F8F6FC] border-l border-[#E3D9F0] h-full flex flex-col shadow-2xl animate-drawer-in">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#E3D9F0] bg-white">
           <div className="flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-[#32105F]" strokeWidth={1.75} />
@@ -79,15 +79,20 @@ export function CartDrawer() {
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-3">
           {cart.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center py-16">
-              <ShoppingBag className="w-10 h-10 text-[#7138B8] mb-3" strokeWidth={1.4} />
-              <p className="text-sm text-[#4F4560] mb-5">{t.emptyBag}</p>
+              <div className="w-16 h-16 rounded-2xl bg-[#EEE7F8] flex items-center justify-center mb-4">
+                <ShoppingBag className="w-8 h-8 text-[#7138B8]" strokeWidth={1.5} />
+              </div>
+              <p className="text-sm font-medium text-[#1D0B38] mb-1">{t.emptyBag}</p>
+              <p className="text-xs text-[#6D637E] mb-6 max-w-[240px]">
+                Add fresh produce, pantry staples, or daily essentials to get started.
+              </p>
               <Link
                 to="/shop"
                 onClick={() => setCartOpen(false)}
-                className="px-5 py-2.5 bg-[#32105F] text-white text-sm font-medium rounded-lg hover:bg-[#7138B8] transition-colors"
+                className="px-5 py-2.5 bg-[#32105F] text-white text-sm font-semibold rounded-xl hover:bg-[#7138B8] transition-colors"
               >
                 {t.continueShopping}
               </Link>
@@ -96,9 +101,9 @@ export function CartDrawer() {
             cart.map((item) => (
               <div
                 key={item.key}
-                className="flex gap-3.5 pb-4 border-b border-[#E3D9F0] last:border-b-0"
+                className="flex gap-3.5 p-3 bg-white border border-[#E3D9F0] rounded-2xl shadow-luxury"
               >
-                <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#EEE7F8] border border-[#E3D9F0] shrink-0">
+                <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#F8F6FC] border border-[#E3D9F0] shrink-0">
                   <ResilientImage src={item.imageUrl} alt={item.name} />
                 </div>
                 <div className="flex-1 min-w-0">
@@ -163,19 +168,19 @@ export function CartDrawer() {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder={t.couponPlaceholder}
-                className="flex-1 px-3 py-2 text-xs bg-[#F8F6FC] border border-[#D5C7E8] rounded-lg text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8]"
+                className="flex-1 px-3.5 py-2 text-xs bg-[#F8F6FC] border border-[#D5C7E8] rounded-xl text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8] focus:bg-white transition-all"
               />
               <button
                 type="submit"
                 disabled={applying}
-                className="px-4 py-2 text-xs font-medium bg-[#1D0B38] text-white rounded-lg hover:bg-[#32105F] transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold bg-[#1D0B38] text-white rounded-xl hover:bg-[#32105F] active:scale-[0.98] transition-all cursor-pointer"
               >
                 {t.applyCoupon}
               </button>
             </form>
             {couponError && <p className="text-xs text-[#B91C1C]">{couponError}</p>}
             {appliedCoupon && (
-              <div className="flex items-center justify-between text-xs text-[#32105F] bg-[#EEE7F8] px-3 py-1.5 rounded-lg">
+              <div className="flex items-center justify-between text-xs text-[#32105F] bg-[#EEE7F8] px-3.5 py-2 rounded-xl">
                 <span>Coupon {appliedCoupon.code} applied</span>
                 <button type="button" onClick={removeCoupon} className="underline font-medium cursor-pointer">
                   Remove
@@ -210,18 +215,18 @@ export function CartDrawer() {
               </div>
             </dl>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <Link
                 to="/cart"
                 onClick={() => setCartOpen(false)}
-                className="text-center py-2.5 text-sm font-medium border border-[#32105F] text-[#32105F] rounded-lg hover:bg-[#EEE7F8] transition-colors"
+                className="text-center py-2.5 text-sm font-semibold border border-[#32105F] text-[#32105F] rounded-xl hover:bg-[#EEE7F8] active:scale-[0.98] transition-all"
               >
                 View Bag
               </Link>
               <Link
                 to="/checkout"
                 onClick={() => setCartOpen(false)}
-                className="text-center py-2.5 text-sm font-medium bg-[#32105F] text-white rounded-lg hover:bg-[#7138B8] transition-colors"
+                className="text-center py-2.5 text-sm font-semibold bg-[#32105F] text-white rounded-xl hover:bg-[#7138B8] active:scale-[0.98] transition-all shadow-[0_8px_20px_-10px_rgba(50,16,95,0.55)]"
               >
                 {t.checkout}
               </Link>

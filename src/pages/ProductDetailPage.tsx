@@ -9,7 +9,7 @@ import {
   setDoc,
   where,
 } from 'firebase/firestore';
-import { ArrowLeft, Heart, Minus, Plus, ShoppingBag, Star } from 'lucide-react';
+import { ChevronRight, Heart, Minus, Plus, ShoppingBag, Star } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ProductCard } from '../components/ProductCard';
@@ -25,6 +25,8 @@ export function ProductDetailPage() {
   const {
     language,
     products,
+    categories,
+    cart,
     addToCart,
     wishlistIds,
     toggleWishlist,
@@ -110,6 +112,8 @@ export function ProductDetailPage() {
   const displayPrice = Math.max(1, product.price + (activeVariant?.priceDelta ?? 0));
   const displayMrp = Math.max(displayPrice, product.mrp + (activeVariant?.mrpDelta ?? 0));
   const variantLabel = activeVariant ? activeVariant.label : product.unit;
+  const inBagItem = cart.find((item) => item.key === `${product.id}::${variantLabel}`);
+  const category = categories.find((c) => c.id === product.categoryId);
   const saved = wishlistIds.includes(product.id);
   const related = products.filter((p) => p.categoryId === product.categoryId && p.id !== product.id).slice(0, 4);
   const recent = recentlyViewedIds
@@ -158,23 +162,43 @@ export function ProductDetailPage() {
   };
 
   return (
-    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10">
-      <Link
-        to="/shop"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4F4560] hover:text-[#32105F] transition-colors mb-8"
-      >
-        <ArrowLeft className="w-3.5 h-3.5" /> Back to catalog
-      </Link>
+    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 sm:py-10">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-[#6D637E] mb-6 sm:mb-8">
+        <Link to="/" className="hover:text-[#32105F] transition-colors">
+          Home
+        </Link>
+        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#B7A6D8]" />
+        <Link to="/shop" className="hover:text-[#32105F] transition-colors">
+          {t.navShop}
+        </Link>
+        {category && (
+          <>
+            <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#B7A6D8]" />
+            <Link
+              to={`/shop?cat=${encodeURIComponent(category.id)}`}
+              className="hover:text-[#32105F] transition-colors"
+            >
+              {language === 'ta' ? category.nameTa : category.name}
+            </Link>
+          </>
+        )}
+        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#B7A6D8]" />
+        <span className="text-[#1D0B38] font-medium truncate max-w-[200px] sm:max-w-xs">
+          {language === 'ta' ? product.nameTa : product.name}
+        </span>
+      </nav>
 
       {/* Contiguous Purchase Module */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 mb-16">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 mb-16">
         <div className="lg:col-span-6">
-          <div className="sticky top-24 aspect-[4/3] bg-[#EEE7F8] border border-[#E3D9F0] rounded-3xl overflow-hidden shadow-luxury">
-            <ResilientImage
-              src={product.imageUrl}
-              alt={product.name}
-              className="w-full h-full object-cover"
-            />
+          <div className="sticky top-24 bg-white border border-[#E3D9F0] rounded-3xl p-3 sm:p-4 shadow-luxury">
+            <div className="aspect-[4/3] bg-[#F8F6FC] rounded-2xl overflow-hidden">
+              <ResilientImage
+                src={product.imageUrl}
+                alt={product.name}
+                className="w-full h-full object-cover"
+              />
+            </div>
           </div>
         </div>
 
@@ -220,9 +244,9 @@ export function ProductDetailPage() {
                     key={v.label}
                     type="button"
                     onClick={() => setVariantIdx(i)}
-                    className={`px-4 py-2 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                    className={`px-4 py-2 text-xs font-medium rounded-full border transition-all active:scale-[0.97] cursor-pointer ${
                       variantIdx === i
-                        ? 'bg-[#32105F] text-white border-[#32105F]'
+                        ? 'bg-[#32105F] text-white border-[#32105F] shadow-sm'
                         : 'bg-white text-[#1B1426] border-[#D5C7E8] hover:border-[#7138B8]'
                     }`}
                   >
@@ -233,9 +257,15 @@ export function ProductDetailPage() {
             </div>
           )}
 
+          {inBagItem && (
+            <p className="text-xs font-medium text-[#32105F] bg-[#EEE7F8] border border-[#E3D9F0] rounded-xl px-3.5 py-2 mb-4 w-fit tabular-nums">
+              Already in your bag: {inBagItem.quantity} × {inBagItem.variant}
+            </p>
+          )}
+
           {/* Quantity & Actions */}
           <div className="flex flex-wrap items-center gap-3 mb-8">
-            <div className="inline-flex items-center border border-[#D5C7E8] rounded-lg bg-white overflow-hidden">
+            <div className="inline-flex items-center border border-[#D5C7E8] rounded-xl bg-white overflow-hidden">
               <button
                 type="button"
                 onClick={() => setQty((q) => Math.max(1, q - 1))}
@@ -257,7 +287,7 @@ export function ProductDetailPage() {
               type="button"
               disabled={product.stock === 0}
               onClick={() => addToCart(product, variantLabel, displayPrice, displayMrp, qty)}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#32105F] text-white text-sm font-medium rounded-lg hover:bg-[#7138B8] transition-colors shadow-[0_8px_22px_-10px_rgba(50,16,95,0.55)] disabled:opacity-40 cursor-pointer"
+              className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3 bg-[#32105F] text-white text-sm font-semibold rounded-xl hover:bg-[#7138B8] active:scale-[0.98] transition-all shadow-[0_8px_22px_-10px_rgba(50,16,95,0.55)] disabled:opacity-40 cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4" />
               {product.stock === 0 ? t.outOfStock : `${t.addToBag} · ${formatINR(displayPrice * qty)}`}
@@ -267,7 +297,7 @@ export function ProductDetailPage() {
               type="button"
               onClick={() => toggleWishlist(product.id)}
               aria-label="Toggle wishlist"
-              className="p-3 rounded-lg border border-[#D5C7E8] bg-white text-[#32105F] hover:border-[#7138B8] hover:text-[#7138B8] transition-colors cursor-pointer"
+              className="p-3 rounded-xl border border-[#D5C7E8] bg-white text-[#32105F] hover:border-[#7138B8] hover:text-[#7138B8] active:scale-95 transition-all cursor-pointer"
             >
               <Heart className="w-5 h-5" fill={saved ? '#7138B8' : 'none'} stroke={saved ? '#7138B8' : 'currentColor'} />
             </button>
@@ -314,12 +344,12 @@ export function ProductDetailPage() {
                 value={reviewText}
                 onChange={(e) => setReviewText(e.target.value)}
                 placeholder={user ? 'Write your review...' : 'Sign in to leave a verified review.'}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F8F6FC] border border-[#D5C7E8] rounded-lg text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F8F6FC] border border-[#D5C7E8] rounded-xl text-[#1B1426] placeholder:text-[#6D637E] focus:outline-none focus:border-[#7138B8] focus:ring-2 focus:ring-[#7138B8]/15 focus:bg-white transition-all"
               />
               <button
                 type="submit"
                 disabled={submitting || !reviewText.trim()}
-                className="px-5 py-2.5 bg-[#32105F] text-white text-xs font-medium rounded-lg hover:bg-[#7138B8] transition-colors disabled:opacity-40 cursor-pointer"
+                className="px-5 py-2.5 bg-[#32105F] text-white text-xs font-semibold rounded-xl hover:bg-[#7138B8] active:scale-[0.98] transition-all disabled:opacity-40 cursor-pointer"
               >
                 {submitting ? 'Submitting...' : 'Submit Review'}
               </button>
