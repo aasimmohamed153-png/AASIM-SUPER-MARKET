@@ -108,3 +108,108 @@
     background: #ffffff !important;
   }
 }
+
+/* Scoped Neumorphic Soft UI styles for Customer Sign In / Join experience */
+.neu-bg {
+  background: radial-gradient(circle at 20% 15%, #f5f4f0 0%, #eae9e5 52%, #e3e1dc 100%);
+  color: #222222;
+}
+
+.neu-card {
+  background: #f0efeb;
+  box-shadow:
+    22px 22px 48px rgba(170, 167, 158, 0.48),
+    -22px -22px 48px rgba(255, 255, 255, 0.9);
+}
+
+.neu-raised {
+  background: #f0efeb;
+  box-shadow:
+    8px 8px 18px rgba(170, 167, 158, 0.44),
+    -8px -8px 18px rgba(255, 255, 255, 0.92);
+}
+
+.neu-raised-sm {
+  background: #f4f3ef;
+  box-shadow:
+    4px 4px 10px rgba(170, 167, 158, 0.36),
+    -4px -4px 10px rgba(255, 255, 255, 0.95);
+}
+
+.neu-inset {
+  background: #edece8;
+  box-shadow:
+    inset 5px 5px 11px rgba(170, 167, 158, 0.42),
+    inset -5px -5px 11px rgba(255, 255, 255, 0.94);
+}
+
+.neu-inset-focus:focus-within {
+  box-shadow:
+    inset 6px 6px 12px rgba(164, 160, 150, 0.48),
+    inset -6px -6px 12px rgba(255, 255, 255, 0.96),
+    0 0 0 1.5px rgba(197, 165, 106, 0.55);
+}
+
+.neu-btn-circle {
+  background: linear-gradient(145deg, #f6f5f2, #e8e7e2);
+  box-shadow:
+    10px 10px 22px rgba(168, 165, 156, 0.5),
+    -10px -10px 22px rgba(255, 255, 255, 0.95);
+  transition: box-shadow 0.2s ease, transform 0.16s ease;
+}
+
+.neu-btn-circle:hover:not(:disabled) {
+  box-shadow:
+    12px 12px 26px rgba(168, 165, 156, 0.55),
+    -12px -12px 26px rgba(255, 255, 255, 0.98);
+}
+
+.neu-btn-circle:active:not(:disabled) {
+  transform: scale(0.96);
+  box-shadow:
+    inset 5px 5px 11px rgba(168, 165, 156, 0.46),
+    inset -5px -5px 11px rgba(255, 255, 255, 0.92);
+}
+
+.neu-btn-pill {
+  background: linear-gradient(145deg, #f6f5f2, #e8e7e2);
+  box-shadow:
+    8px 8px 18px rgba(168, 165, 156, 0.46),
+    -8px -8px 18px rgba(255, 255, 255, 0.94);
+  transition: box-shadow 0.2s ease, transform 0.16s ease;
+}
+
+.neu-btn-pill:hover:not(:disabled) {
+  box-shadow:
+    10px 10px 22px rgba(168, 165, 156, 0.52),
+    -10px -10px 22px rgba(255, 255, 255, 0.98);
+}
+
+.neu-btn-pill:active:not(:disabled) {
+  transform: scale(0.98);
+  box-shadow:
+    inset 4px 4px 9px rgba(168, 165, 156, 0.44),
+    inset -4px -4px 9px rgba(255, 255, 255, 0.92);
+}
+
+@keyframes neuSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.neu-ring-slow {
+  animation: neuSpin 10s linear infinite;
+}
+
+.neu-ring-fast {
+  animation: neuSpin 0.95s linear infinite;
+}
+
+.neu-input-focus:focus-visible {
+  outline: none;
+}
+

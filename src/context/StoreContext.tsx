@@ -69,7 +69,7 @@ interface StoreContextValue {
   signInWithGoogle: () => Promise<void>;
   signInWithGoogleRedirect: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
-  registerWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  registerWithEmail: (name: string, email: string, password: string, phone?: string) => Promise<void>;
   sendReset: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
 
@@ -627,14 +627,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const registerWithEmail = useCallback(
-    async (name: string, email: string, password: string) => {
+    async (name: string, email: string, password: string, phone?: string) => {
       const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
       await updateProfile(cred.user, { displayName: name.trim() });
+      const cleanPhone = phone?.trim().slice(0, 24) || '';
       try {
         await setDoc(doc(db, 'users', cred.user.uid), {
           userId: cred.user.uid,
           displayName: name.trim().slice(0, 100),
           email: email.trim(),
+          ...(cleanPhone ? { phone: cleanPhone } : {}),
           language,
           membershipTier: 'standard',
           updatedAt: serverTimestamp(),
